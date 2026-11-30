@@ -19,18 +19,15 @@ package net.micode.notes.ui;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
-import android.app.SearchManager;
 import android.appwidget.AppWidgetManager;
 import android.content.AsyncQueryHandler;
 import android.content.ContentResolver;
-import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
-import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
@@ -38,7 +35,6 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Log;
-import net.micode.notes.tool.SafeLog;
 import android.view.ActionMode;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
@@ -81,11 +77,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.HashSet;
-import java.util.ArrayList;
 
 public class NotesListActivity extends Activity implements OnClickListener, OnItemLongClickListener {
-    public static final String ACTION_OPEN_NOTE_SHORTCUT =
-            "net.micode.notes.action.OPEN_NOTE_SHORTCUT";
     private static final int FOLDER_NOTE_LIST_QUERY_TOKEN = 0;
 
     private static final int FOLDER_LIST_QUERY_TOKEN      = 1;
@@ -141,67 +134,22 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     private final static int REQUEST_CODE_OPEN_NODE = 102;
     private final static int REQUEST_CODE_NEW_NODE  = 103;
-    private final static int REQUEST_CODE_EXPORT_TEXT = 104;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.note_list);
-        DropdownMenu.bindOptionsButton(this);
         initResources();
 
         /**
          * Insert an introduction when user firstly use this application
          */
         setAppInfoFromRawRes();
-        if (savedInstanceState == null) {
-            openNoteFromShortcut(getIntent());
-        }
-    }
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        openNoteFromShortcut(intent);
-    }
-
-    private void openNoteFromShortcut(Intent intent) {
-        if (intent == null || !ACTION_OPEN_NOTE_SHORTCUT.equals(intent.getAction())) {
-            return;
-        }
-        intent.setAction(Intent.ACTION_MAIN);
-        Uri uri = intent.getData();
-        if (uri == null || !"content".equals(uri.getScheme())
-                || !Notes.AUTHORITY.equals(uri.getAuthority())
-                || uri.getPathSegments().size() != 2
-                || !"note".equals(uri.getPathSegments().get(0))) {
-            return;
-        }
-        long noteId;
-        try {
-            noteId = ContentUris.parseId(uri);
-        } catch (NumberFormatException e) {
-            return;
-        }
-        if (noteId <= 0 || !DataUtils.visibleInNoteDatabase(getContentResolver(), noteId,
-                Notes.TYPE_NOTE)) {
-            Toast.makeText(this, R.string.error_note_not_exist, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Intent edit = new Intent(this, NoteEditActivity.class);
-        edit.setAction(Intent.ACTION_VIEW);
-        edit.putExtra(Intent.EXTRA_UID, noteId);
-        startActivityForResult(edit, REQUEST_CODE_OPEN_NODE);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_CODE_EXPORT_TEXT) {
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                exportNoteToText(data.getData());
-            }
-        } else if (resultCode == RESULT_OK
+        if (resultCode == RESULT_OK
                 && (requestCode == REQUEST_CODE_OPEN_NODE || requestCode == REQUEST_CODE_NEW_NODE)) {
             mNotesListAdapter.changeCursor(null);
         } else {
@@ -229,7 +177,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     return;
                 }
             } catch (IOException e) {
-                SafeLog.error(TAG, "Operation failed", e);
+                e.printStackTrace();
                 return;
             } finally {
                 if(in != null) {
@@ -237,7 +185,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                         in.close();
                     } catch (IOException e) {
                         // TODO Auto-generated catch block
-                        SafeLog.error(TAG, "Operation failed", e);
+                        e.printStackTrace();
                     }
                 }
             }
@@ -289,7 +237,6 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         private MenuItem mMoveMenu;
 
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-            findViewById(R.id.more_options).setVisibility(View.GONE);
             getMenuInflater().inflate(R.menu.note_list_options, menu);
             menu.findItem(R.id.delete).setOnMenuItemClickListener(this);
             mMoveMenu = menu.findItem(R.id.move);
@@ -350,16 +297,13 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         }
 
         public void onDestroyActionMode(ActionMode mode) {
-            mActionMode = null;
             mNotesListAdapter.setChoiceMode(false);
             mNotesListView.setLongClickable(true);
             mAddNewNote.setVisibility(View.VISIBLE);
         }
 
         public void finishActionMode() {
-            if (mActionMode != null) {
-                mActionMode.finish();
-            }
+            mActionMode.finish();
         }
 
         public void onItemCheckedStateChanged(ActionMode mode, int position, long id,
@@ -526,25 +470,25 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     }
 
     private void batchDelete() {
-        final HashSet<Long> selectedIds = mNotesListAdapter.getSelectedItemIds();
-        final HashSet<AppWidgetAttribute> selectedWidgets = mNotesListAdapter.getSelectedWidget();
         new AsyncTask<Void, Void, HashSet<AppWidgetAttribute>>() {
             protected HashSet<AppWidgetAttribute> doInBackground(Void... unused) {
+                HashSet<AppWidgetAttribute> widgets = mNotesListAdapter.getSelectedWidget();
                 if (!isSyncMode()) {
                     // if not synced, delete notes directly
-                    if (DataUtils.batchDeleteNotes(mContentResolver, selectedIds)) {
+                    if (DataUtils.batchDeleteNotes(mContentResolver, mNotesListAdapter
+                            .getSelectedItemIds())) {
                     } else {
                         Log.e(TAG, "Delete notes error, should not happens");
                     }
                 } else {
                     // in sync mode, we'll move the deleted note into the trash
                     // folder
-                    if (!DataUtils.batchMoveToFolder(mContentResolver, selectedIds,
-                            Notes.ID_TRASH_FOLER)) {
+                    if (!DataUtils.batchMoveToFolder(mContentResolver, mNotesListAdapter
+                            .getSelectedItemIds(), Notes.ID_TRASH_FOLER)) {
                         Log.e(TAG, "Move notes to trash folder error, should not happens");
                     }
                 }
-                return selectedWidgets;
+                return widgets;
             }
 
             @Override
@@ -558,7 +502,6 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     }
                 }
                 mModeCallBack.finishActionMode();
-                startAsyncNotesListQuery();
             }
         }.execute();
     }
@@ -877,80 +820,36 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     @Override
     public boolean onSearchRequested() {
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint(R.string.search_hint);
-        new AlertDialog.Builder(this).setTitle(R.string.menu_search).setView(input)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.menu_search, (dialog, which) ->
-                        showSearchResults(input.getText().toString().trim()))
-                .show();
+        startSearch(null, false, null /* appData */, false);
         return true;
     }
 
-    private void showSearchResults(final String query) {
-        if (TextUtils.isEmpty(query)) {
-            return;
-        }
-        Uri uri = Uri.parse("content://" + Notes.AUTHORITY + "/search").buildUpon()
-                .appendQueryParameter("pattern", query).build();
-        final ArrayList<Long> ids = new ArrayList<Long>();
-        final ArrayList<String> titles = new ArrayList<String>();
-        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-            if (cursor != null) {
-                int idColumn = cursor.getColumnIndexOrThrow(NoteColumns.ID);
-                int titleColumn = cursor.getColumnIndexOrThrow(
-                        SearchManager.SUGGEST_COLUMN_TEXT_1);
-                while (cursor.moveToNext() && ids.size() < 100) {
-                    ids.add(cursor.getLong(idColumn));
-                    titles.add(cursor.getString(titleColumn));
-                }
-            }
-        } catch (RuntimeException e) {
-            Log.e(TAG, "Search failed: " + e.getClass().getSimpleName());
-            Toast.makeText(this, R.string.search_failed, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (ids.isEmpty()) {
-            Toast.makeText(this, R.string.search_no_results, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        new AlertDialog.Builder(this).setTitle(R.string.menu_search)
-                .setItems(titles.toArray(new String[0]), (dialog, which) -> {
-                    Intent intent = new Intent(this, NoteEditActivity.class);
-                    intent.setAction(Intent.ACTION_VIEW);
-                    intent.putExtra(SearchManager.EXTRA_DATA_KEY, String.valueOf(ids.get(which)));
-                    intent.putExtra(SearchManager.USER_QUERY, query);
-                    startActivityForResult(intent, REQUEST_CODE_OPEN_NODE);
-                }).show();
-    }
-
     private void exportNoteToText() {
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("text/plain");
-        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.file_name_txt_format,
-                android.text.format.DateFormat.format(getString(R.string.format_date_ymd),
-                        System.currentTimeMillis())));
-        startActivityForResult(intent, REQUEST_CODE_EXPORT_TEXT);
-    }
-
-    private void exportNoteToText(final Uri destination) {
         final BackupUtils backup = BackupUtils.getInstance(NotesListActivity.this);
         new AsyncTask<Void, Void, Integer>() {
 
             @Override
             protected Integer doInBackground(Void... unused) {
-                return backup.exportToText(destination);
+                return backup.exportToText();
             }
 
             @Override
             protected void onPostExecute(Integer result) {
-                if (result == BackupUtils.STATE_SUCCESS) {
+                if (result == BackupUtils.STATE_SD_CARD_UNMOUONTED) {
+                    AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
+                    builder.setTitle(NotesListActivity.this
+                            .getString(R.string.failed_sdcard_export));
+                    builder.setMessage(NotesListActivity.this
+                            .getString(R.string.error_sdcard_unmounted));
+                    builder.setPositiveButton(android.R.string.ok, null);
+                    builder.show();
+                } else if (result == BackupUtils.STATE_SUCCESS) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
                     builder.setTitle(NotesListActivity.this
                             .getString(R.string.success_sdcard_export));
-                    builder.setMessage(R.string.exported_to_selected_file);
+                    builder.setMessage(NotesListActivity.this.getString(
+                            R.string.format_exported_file_location, backup
+                                    .getExportedTextFileName(), backup.getExportedTextFileDir()));
                     builder.setPositiveButton(android.R.string.ok, null);
                     builder.show();
                 } else if (result == BackupUtils.STATE_SYSTEM_ERROR) {

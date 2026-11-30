@@ -196,9 +196,7 @@ public class WorkingNote {
                 }
             }
 
-            if (!mNote.syncNote(mContext, mNoteId)) {
-                return false;
-            }
+            mNote.syncNote(mContext, mNoteId);
 
             /**
              * Update widget content if there exist any widget of this note
@@ -218,12 +216,8 @@ public class WorkingNote {
         return mNoteId > 0;
     }
 
-    public boolean isBlankNewNote() {
-        return !existInDatabase() && (mContent == null || mContent.trim().length() == 0);
-    }
-
     private boolean isWorthSaving() {
-        if (mIsDeleted || isBlankNewNote()
+        if (mIsDeleted || (!existInDatabase() && TextUtils.isEmpty(mContent))
                 || (existInDatabase() && !mNote.isLocalModified())) {
             return false;
         } else {

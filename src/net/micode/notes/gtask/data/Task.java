@@ -19,7 +19,6 @@ package net.micode.notes.gtask.data;
 import android.database.Cursor;
 import android.text.TextUtils;
 import android.util.Log;
-import net.micode.notes.tool.SafeLog;
 
 import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.DataColumns;
@@ -96,7 +95,8 @@ public class Task extends Node {
             }
 
         } catch (JSONException e) {
-            SafeLog.error(TAG, "Operation failed", e);
+            Log.e(TAG, e.toString());
+            e.printStackTrace();
             throw new ActionFailureException("fail to generate task-create jsonobject");
         }
 
@@ -127,7 +127,8 @@ public class Task extends Node {
             js.put(GTaskStringUtils.GTASK_JSON_ENTITY_DELTA, entity);
 
         } catch (JSONException e) {
-            SafeLog.error(TAG, "Operation failed", e);
+            Log.e(TAG, e.toString());
+            e.printStackTrace();
             throw new ActionFailureException("fail to generate task-update jsonobject");
         }
 
@@ -167,7 +168,8 @@ public class Task extends Node {
                     setCompleted(js.getBoolean(GTaskStringUtils.GTASK_JSON_COMPLETED));
                 }
             } catch (JSONException e) {
-                SafeLog.error(TAG, "Operation failed", e);
+                Log.e(TAG, e.toString());
+                e.printStackTrace();
                 throw new ActionFailureException("fail to get task content from jsonobject");
             }
         }
@@ -197,7 +199,8 @@ public class Task extends Node {
             }
 
         } catch (JSONException e) {
-            SafeLog.error(TAG, "Operation failed", e);
+            Log.e(TAG, e.toString());
+            e.printStackTrace();
         }
     }
 
@@ -238,7 +241,8 @@ public class Task extends Node {
                 return mMetaInfo;
             }
         } catch (JSONException e) {
-            SafeLog.error(TAG, "Operation failed", e);
+            Log.e(TAG, e.toString());
+            e.printStackTrace();
             return null;
         }
     }
@@ -248,7 +252,7 @@ public class Task extends Node {
             try {
                 mMetaInfo = new JSONObject(metaData.getNotes());
             } catch (JSONException e) {
-                SafeLog.error(TAG, "Operation failed", e);
+                Log.w(TAG, e.toString());
                 mMetaInfo = null;
             }
         }
@@ -300,7 +304,8 @@ public class Task extends Node {
                 }
             }
         } catch (Exception e) {
-            SafeLog.error(TAG, "Operation failed", e);
+            Log.e(TAG, e.toString());
+            e.printStackTrace();
         }
 
         return SYNC_ACTION_ERROR;

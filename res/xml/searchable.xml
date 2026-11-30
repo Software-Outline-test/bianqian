@@ -21,7 +21,7 @@
     android:hint="@string/search_hint"
     android:searchMode="queryRewriteFromText"
 
-    android:searchSuggestAuthority="micode_notes"
+    android:searchSuggestAuthority="notes"
     android:searchSuggestIntentAction="android.intent.action.VIEW"
     android:searchSettingsDescription="@string/search_setting_description"
-    android:includeInGlobalSearch="false" />
+    android:includeInGlobalSearch="true" />

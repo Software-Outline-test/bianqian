@@ -22,7 +22,6 @@ import android.provider.ContactsContract.CommonDataKinds.Phone;
 import android.provider.ContactsContract.Data;
 import android.telephony.PhoneNumberUtils;
 import android.util.Log;
-import net.micode.notes.tool.SafeLog;
 
 import java.util.HashMap;
 
@@ -61,13 +60,13 @@ public class Contact {
                 sContactCache.put(phoneNumber, name);
                 return name;
             } catch (IndexOutOfBoundsException e) {
-                SafeLog.error(TAG, "Contact lookup failed", e);
+                Log.e(TAG, " Cursor get string error " + e.toString());
                 return null;
             } finally {
                 cursor.close();
             }
         } else {
-            Log.d(TAG, "No contact matched");
+            Log.d(TAG, "No contact matched with number:" + phoneNumber);
             return null;
         }
     }
