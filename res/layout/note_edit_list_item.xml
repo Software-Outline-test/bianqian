@@ -20,6 +20,7 @@
     android:layout_width="fill_parent"
     android:layout_height="wrap_content">
 
+    <!-- 每行的复选框记录勾选状态，后面的 NoteEditText 处理文本和拆分、合并回调。 -->
     <CheckBox
         android:id="@+id/cb_edit_item"
         android:layout_width="wrap_content"

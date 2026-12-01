@@ -16,6 +16,7 @@
 
 package net.micode.notes.gtask.exception;
 
+// 表示同步动作的构造、响应解析或本地处理失败。GTaskManager 把它转换成内部错误结果。
 public class ActionFailureException extends RuntimeException {
     private static final long serialVersionUID = 4425249765923293627L;
 

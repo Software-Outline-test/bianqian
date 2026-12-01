@@ -32,6 +32,10 @@ import net.micode.notes.tool.ResourceParser;
 import net.micode.notes.ui.NoteEditActivity;
 import net.micode.notes.ui.NotesListActivity;
 
+/**
+ * 提供不同尺寸桌面小组件共用的查询、显示和点击流程。
+ * 通过小组件 ID 查找绑定的便签，尺寸子类指定布局和背景资源。
+ */
 public abstract class NoteWidgetProvider extends AppWidgetProvider {
     public static final String [] PROJECTION = new String [] {
         NoteColumns.ID,
@@ -47,6 +51,7 @@ public abstract class NoteWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onDeleted(Context context, int[] appWidgetIds) {
+        // 从桌面移除小组件时解除关联，便签记录继续保留。
         ContentValues values = new ContentValues();
         values.put(NoteColumns.WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         for (int i = 0; i < appWidgetIds.length; i++) {
@@ -57,6 +62,10 @@ public abstract class NoteWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * 刷新时排除回收站。绑定的便签被删除或移入回收站后，
+     * 查询不到记录的小组件会改为显示空白提示，并提供新建入口。
+     */
     private Cursor getNoteWidgetInfo(Context context, int widgetId) {
         return context.getContentResolver().query(Notes.CONTENT_NOTE_URI,
                 PROJECTION,
@@ -80,6 +89,7 @@ public abstract class NoteWidgetProvider extends AppWidgetProvider {
                 intent.putExtra(Notes.INTENT_EXTRA_WIDGET_ID, appWidgetIds[i]);
                 intent.putExtra(Notes.INTENT_EXTRA_WIDGET_TYPE, getWidgetType());
 
+                // 已绑定时打开原便签，未绑定时打开编辑器以创建并绑定新便签。
                 Cursor c = getNoteWidgetInfo(context, appWidgetIds[i]);
                 if (c != null && c.moveToFirst()) {
                     if (c.getCount() > 1) {
@@ -108,6 +118,7 @@ public abstract class NoteWidgetProvider extends AppWidgetProvider {
                  */
                 PendingIntent pendingIntent = null;
                 if (privacyMode) {
+                    // 隐私模式下显示占位文字，点击只打开便签列表。
                     rv.setTextViewText(R.id.widget_text,
                             context.getString(R.string.widget_under_visit_mode));
                     pendingIntent = PendingIntent.getActivity(context, appWidgetIds[i], new Intent(
@@ -126,6 +137,8 @@ public abstract class NoteWidgetProvider extends AppWidgetProvider {
 
     protected abstract int getBgResourceId(int bgId);
 
+    // 新增尺寸时还需检查列表页和编辑页的 updateWidget()。
+    // 这两个方法都按持久化的 widget 类型选择广播接收者。
     protected abstract int getLayoutId();
 
     protected abstract int getWidgetType();

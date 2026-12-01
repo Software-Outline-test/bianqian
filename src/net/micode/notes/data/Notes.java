@@ -17,6 +17,10 @@
 package net.micode.notes.data;
 
 import android.net.Uri;
+/**
+ * 定义便签数据的访问约定。界面、数据库和同步代码共用这里的 URI、字段名、
+ * 记录类型和系统文件夹 ID。
+ */
 public class Notes {
     public static final String AUTHORITY = "micode_notes";
     public static final String TAG = "Notes";
@@ -31,6 +35,7 @@ public class Notes {
      * {@link Notes#ID_CALL_RECORD_FOLDER} is to store call records
      */
     public static final int ID_ROOT_FOLDER = 0;
+    // 数据库预留了临时文件夹 ID，当前的新建便签流程直接写入目标目录。
     public static final int ID_TEMPARAY_FOLDER = -1;
     public static final int ID_CALL_RECORD_FOLDER = -2;
     public static final int ID_TRASH_FOLER = -3;

@@ -27,6 +27,7 @@ import net.micode.notes.tool.DataUtils;
 
 
 public class NoteItemData {
+    // 列表查询和数据解析共用这组字段，调整投影顺序时必须同步更新下方的列索引。
     static final String [] PROJECTION = new String [] {
         NoteColumns.ID,
         NoteColumns.ALERTED_DATE,
@@ -76,6 +77,7 @@ public class NoteItemData {
     private boolean mIsOneNoteFollowingFolder;
     private boolean mIsMultiNotesFollowingFolder;
 
+    // 从游标当前行取得列表展示所需的快照，构造后可以用记录 ID 打开或修改便签。
     public NoteItemData(Context context, Cursor cursor) {
         mId = cursor.getLong(ID_COLUMN);
         mAlertDate = cursor.getLong(ALERTED_DATE_COLUMN);
@@ -86,6 +88,7 @@ public class NoteItemData {
         mNotesCount = cursor.getInt(NOTES_COUNT_COLUMN);
         mParentId = cursor.getLong(PARENT_ID_COLUMN);
         mSnippet = cursor.getString(SNIPPET_COLUMN);
+        // 界面摘要去掉勾选标记。原始正文仍由编辑页、分享和导出按各自的路径读取。
         mSnippet = mSnippet.replace(NoteEditActivity.TAG_CHECKED, "").replace(
                 NoteEditActivity.TAG_UNCHECKED, "");
         mType = cursor.getInt(TYPE_COLUMN);
@@ -96,6 +99,7 @@ public class NoteItemData {
         if (mParentId == Notes.ID_CALL_RECORD_FOLDER) {
             mPhoneNumber = DataUtils.getCallNumberByNoteId(context.getContentResolver(), mId);
             if (!TextUtils.isEmpty(mPhoneNumber)) {
+                // 联系人姓名在列表显示时按号码解析，便签仍以保存的号码作为数据来源。
                 mName = Contact.getContact(context, mPhoneNumber);
                 if (mName == null) {
                     mName = mPhoneNumber;
@@ -109,6 +113,8 @@ public class NoteItemData {
         checkPostion(cursor);
     }
 
+    // 列表查询将文件夹排在便签之前。这里检查上一行，识别文件夹之后的便签组起点。
+    // 读取相邻行后恢复游标位置，后续绑定仍能读取当前行。
     private void checkPostion(Cursor cursor) {
         mIsLastItem = cursor.isLast() ? true : false;
         mIsFirstItem = cursor.isFirst() ? true : false;
@@ -218,6 +224,7 @@ public class NoteItemData {
         return (mParentId == Notes.ID_CALL_RECORD_FOLDER && !TextUtils.isEmpty(mPhoneNumber));
     }
 
+    // 直接读取类型列，适合全选和计数等只关心记录类型的调用。
     public static int getNoteType(Cursor cursor) {
         return cursor.getInt(TYPE_COLUMN);
     }

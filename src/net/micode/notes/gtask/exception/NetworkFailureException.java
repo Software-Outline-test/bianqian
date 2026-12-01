@@ -16,6 +16,7 @@
 
 package net.micode.notes.gtask.exception;
 
+// 表示客户端的登录或网络请求失败。同步入口将其转换成网络错误结果。
 public class NetworkFailureException extends Exception {
     private static final long serialVersionUID = 2107610287180234136L;
 

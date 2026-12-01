@@ -54,6 +54,7 @@ public class Task extends Node {
         mMetaInfo = null;
     }
 
+    // 远端创建动作同时传所属列表、任务在列表中的位置，以及存在时的前一项 ID。
     public JSONObject getCreateAction(int actionId) {
         JSONObject js = new JSONObject();
 
@@ -175,6 +176,7 @@ public class Task extends Node {
         }
     }
 
+    // 上传时取本地正文数据行作为远端任务名，便签属性由独立的元数据任务保存。
     public void setContentByLocalJSON(JSONObject js) {
         if (js == null || !js.has(GTaskStringUtils.META_HEAD_NOTE)
                 || !js.has(GTaskStringUtils.META_HEAD_DATA)) {
@@ -207,6 +209,8 @@ public class Task extends Node {
     public JSONObject getLocalJSONFromContent() {
         String name = getName();
         try {
+            // 没有同步元数据的远端任务只用任务名生成本地正文。
+            // 有元数据时保留其中的便签字段和关联数据，再用远端任务名更新正文。
             if (mMetaInfo == null) {
                 // new task created from web
                 if (name == null) {
@@ -258,6 +262,10 @@ public class Task extends Node {
         }
     }
 
+    /**
+     * 匹配元数据中的便签 ID 后，用 LOCAL_MODIFIED 判断本地是否更改，
+     * 再将 SYNC_ID 与远端当前修改时间比较，以区分单侧改动和双侧冲突。
+     */
     public int getSyncAction(Cursor c) {
         try {
             JSONObject noteInfo = null;

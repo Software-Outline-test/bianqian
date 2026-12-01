@@ -20,7 +20,11 @@ import android.database.Cursor;
 
 import org.json.JSONObject;
 
+// Task 和 TaskList 共用的远端实体基类。远端给实体分配 gid，
+// 客户端给每个请求动作分配 actionId，本地便签或文件夹则使用数据库行 ID。
 public abstract class Node {
+    // SYNC_ACTION 表示同步器下一步要改动哪一端，由 GTaskManager 分派。
+    // 远端请求的 action_type 另由 GTaskStringUtils 定义。
     public static final int SYNC_ACTION_NONE = 0;
 
     public static final int SYNC_ACTION_ADD_REMOTE = 1;
@@ -54,6 +58,7 @@ public abstract class Node {
         mDeleted = false;
     }
 
+    // 子类编码远端协议动作，并负责在远端 JSON 与本地便签 JSON 之间转换。
     public abstract JSONObject getCreateAction(int actionId);
 
     public abstract JSONObject getUpdateAction(int actionId);
@@ -64,6 +69,7 @@ public abstract class Node {
 
     public abstract JSONObject getLocalJSONFromContent();
 
+    // c 指向本地候选记录。子类用本地同步信息和当前远端状态决定下一步动作。
     public abstract int getSyncAction(Cursor c);
 
     public void setGid(String gid) {

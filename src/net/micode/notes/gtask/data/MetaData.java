@@ -25,6 +25,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 
+// 把本地便签的 JSON 存在单独的远端任务中，供同步时恢复任务文本之外的字段。
+// JSON 内保存原任务的远端 ID，读取时用它把元数据与原任务配对。
 public class MetaData extends Task {
     private final static String TAG = MetaData.class.getSimpleName();
 

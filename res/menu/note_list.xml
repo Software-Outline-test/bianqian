@@ -15,6 +15,7 @@
      limitations under the License.
 -->
 
+<!-- 根目录使用此菜单，NotesListActivity 按 ID 分派菜单操作。 -->
 <menu
     xmlns:android="http://schemas.android.com/apk/res/android">
     <item

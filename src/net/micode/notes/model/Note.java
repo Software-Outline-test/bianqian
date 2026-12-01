@@ -34,13 +34,19 @@ import net.micode.notes.data.Notes.TextNote;
 import java.util.ArrayList;
 
 
+/**
+ * 收集便签属性和关联数据的待写入字段，通过 ContentResolver 写入本地数据库。
+ * NoteData 分开维护正文和通话数据的字段及行 ID，以便区分插入与更新。
+ */
 public class Note {
+    // 存放便签行的待写字段，正文和通话数据的改动由 NoteData 单独保存。
     private ContentValues mNoteDiffValues;
     private NoteData mNoteData;
     private static final String TAG = "Note";
     /**
      * Create a new note id for adding a new note to databases
      */
+    // 先把便签行插入目标文件夹，再从 Provider 返回的 URI 取得分配的 ID。
     public static synchronized long getNewNoteId(Context context, long folderId) {
         // Create a new note in the database
         ContentValues values = new ContentValues();
@@ -48,10 +54,12 @@ public class Note {
         values.put(NoteColumns.CREATED_DATE, createdTime);
         values.put(NoteColumns.MODIFIED_DATE, createdTime);
         values.put(NoteColumns.TYPE, Notes.TYPE_NOTE);
+        // 即使正文尚未写入，新建的便签行也会标记为本地修改。
         values.put(NoteColumns.LOCAL_MODIFIED, 1);
         values.put(NoteColumns.PARENT_ID, folderId);
         Uri uri = context.getContentResolver().insert(Notes.CONTENT_NOTE_URI, values);
 
+        // URI 中的 ID 路径段无法转换为数字时返回 0。解析出的 ID 为 -1 时抛出 IllegalStateException。
         long noteId = 0;
         try {
             noteId = Long.valueOf(uri.getPathSegments().get(1));
@@ -96,10 +104,15 @@ public class Note {
         mNoteData.setCallData(key, value);
     }
 
+    // 便签行、正文行或通话数据行中任一存在待写字段，就会触发保存判断。
     public boolean isLocalModified() {
         return mNoteDiffValues.size() > 0 || mNoteData.isLocalModified();
     }
 
+    /**
+     * 先写 note 表，再处理 data 表的改动。
+     * 正文或通话数据的变更也会登记便签的本地修改标记和修改时间，供列表排序及远端同步使用。
+     */
     public boolean syncNote(Context context, long noteId) {
         if (noteId <= 0) {
             throw new IllegalArgumentException("Wrong note id:" + noteId);
@@ -120,6 +133,7 @@ public class Note {
             Log.e(TAG, "Update note error, should not happen");
             // Do not return, fall through
         }
+        // 便签字段更新即使未命中也会清空待写值，随后才处理正文和通话数据。
         mNoteDiffValues.clear();
 
         if (mNoteData.isLocalModified()
@@ -186,9 +200,11 @@ public class Note {
                 throw new IllegalArgumentException("Wrong note id:" + noteId);
             }
 
+            // 新数据行立即插入以取得 ID，已有行的更新统一放进后面的批次。
             ArrayList<ContentProviderOperation> operationList = new ArrayList<ContentProviderOperation>();
             ContentProviderOperation.Builder builder = null;
 
+            // 正文与通话数据共用便签 ID，各自保留独立的数据行 ID 供后续更新。
             if(mTextDataValues.size() > 0) {
                 mTextDataValues.put(DataColumns.NOTE_ID, noteId);
                 if (mTextDataId == 0) {
@@ -233,6 +249,7 @@ public class Note {
                 mCallDataValues.clear();
             }
 
+            // 进入批次前两类数据的待写值已清空，提交失败时当前会话不会自动重放这些更新。
             if (operationList.size() > 0) {
                 try {
                     ContentProviderResult[] results = context.getContentResolver().applyBatch(
@@ -247,6 +264,7 @@ public class Note {
                     return null;
                 }
             }
+            // 只有新行插入时批次为空，即使插入成功也会在这里返回 null。
             return null;
         }
     }

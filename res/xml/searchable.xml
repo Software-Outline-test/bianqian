@@ -15,6 +15,9 @@
      limitations under the License.
 -->
 
+<!-- 由 NoteEditActivity 的 searchable 元数据加载。搜索建议依赖下面的 authority，
+     当前值为 notes，Manifest 中 NotesProvider 注册的是 micode_notes。
+     排查建议请求没有到达 Provider 时，可从这两处配置开始。 -->
 <searchable
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:label="@string/search_label"

@@ -37,6 +37,8 @@ import net.micode.notes.R;
 import java.util.HashMap;
 import java.util.Map;
 
+// 清单行通过监听器请求 Activity 拆分或合并条目。
+// 控件负责取得文本片段和光标位置，Activity 负责调整视图顺序、索引及焦点。
 public class NoteEditText extends EditText {
     private static final String TAG = "NoteEditText";
     private int mIndex;
@@ -130,6 +132,7 @@ public class NoteEditText extends EditText {
                 }
                 break;
             case KeyEvent.KEYCODE_DEL:
+                // 退格前记录光标位置，抬键时据此判断退格是否从行首开始。
                 mSelectionStartBeforeDelete = getSelectionStart();
                 break;
             default:

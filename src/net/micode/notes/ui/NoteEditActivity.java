@@ -72,6 +72,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 
+/**
+ * 负责便签编辑界面和保存时机，WorkingNote 持有当前便签的值和待写入状态。
+ * 普通文本与勾选清单使用不同的编辑视图，保存前都经 getWorkingText() 转成正文。
+ * 列表、搜索结果、提醒和桌面入口通过 Intent 指定要打开的便签。
+ */
 public class NoteEditActivity extends Activity implements OnClickListener,
         NoteSettingChangedListener, OnTextViewChangeListener {
     private class HeadViewHolder {
@@ -84,6 +89,8 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         public ImageView ibSetBgColor;
     }
 
+    // 颜色按钮 ID 映射到 ResourceParser 中的颜色索引。
+    // 新增颜色时，还要同步更新选中图标的映射，以及编辑页、列表和小组件的资源数组。
     private static final Map<Integer, Integer> sBgSelectorBtnsMap = new HashMap<Integer, Integer>();
     static {
         sBgSelectorBtnsMap.put(R.id.iv_bg_yellow, ResourceParser.YELLOW);
@@ -124,6 +131,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
     private View mHeadViewPanel;
 
+    // 颜色面板是编辑页上的浮层，点到面板之外时由页面统一关闭。
     private View mNoteBgColorSelector;
 
     private View mFontSizeSelector;
@@ -135,12 +143,15 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     private WorkingNote mWorkingNote;
 
     private SharedPreferences mSharedPrefs;
+    // 字号索引保存到应用偏好，背景色索引则随当前便签保存。
     private int mFontSizeId;
 
     private static final String PREFERENCE_FONT_SIZE = "pref_font_size";
 
     private static final int SHORTCUT_ICON_TITLE_MAX_LEN = 10;
 
+    // 这两个字符属于已保存的正文格式。
+    // 修改它们时要兼容旧正文，并核对 getListItem()、getWorkingText()、列表摘要和桌面快捷方式标题。
     public static final String TAG_CHECKED = String.valueOf('\u221A');
     public static final String TAG_UNCHECKED = String.valueOf('\u25A1');
 
@@ -154,6 +165,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         super.onCreate(savedInstanceState);
         this.setContentView(R.layout.note_edit);
 
+        // 首次打开从 Intent 初始化，系统重建页面时则等待 onRestoreInstanceState()。
         if (savedInstanceState == null && !initActivityState(getIntent())) {
             finish();
             return;
@@ -168,6 +180,8 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onRestoreInstanceState(Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
+        // 恢复逻辑只使用保存下来的 ID，并按 ACTION_VIEW 重新查库。
+        // 新便签若此前没有得到有效 ID，也会走这条已有记录的查找路径。
         if (savedInstanceState != null && savedInstanceState.containsKey(Intent.EXTRA_UID)) {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.putExtra(Intent.EXTRA_UID, savedInstanceState.getLong(Intent.EXTRA_UID));
@@ -179,6 +193,10 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         }
     }
 
+    /**
+     * ACTION_VIEW 打开已有便签，ACTION_INSERT_OR_EDIT 初始化新建会话。
+     * 通话入口还会按电话号码和通话时间找旧记录，找到时继续编辑原便签。
+     */
     private boolean initActivityState(Intent intent) {
         /**
          * If the user specified the {@link Intent#ACTION_VIEW} but not provided with id,
@@ -193,6 +211,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
              * Starting from the searched result
              */
             if (intent.hasExtra(SearchManager.EXTRA_DATA_KEY)) {
+                // 搜索建议用字符串传递便签 ID，列表和桌面入口通过 EXTRA_UID 传递 ID。
                 noteId = Long.parseLong(intent.getStringExtra(SearchManager.EXTRA_DATA_KEY));
                 mUserQuery = intent.getStringExtra(SearchManager.USER_QUERY);
             }
@@ -226,6 +245,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
             // Parse call-record note
             String phoneNumber = intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER);
+            // 号码字段非 null 且通话时间非零时进入通话备注分支。空号码只记录警告。
             long callDate = intent.getLongExtra(Notes.INTENT_EXTRA_CALL_DATE, 0);
             if (callDate != 0 && phoneNumber != null) {
                 if (TextUtils.isEmpty(phoneNumber)) {
@@ -268,6 +288,10 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         initNoteScreen();
     }
 
+    /**
+     * 从 WorkingNote 恢复正文、配色、编辑模式和提醒显示。
+     * 清单模式按正文中的换行和勾选标记重建编辑项。
+     */
     private void initNoteScreen() {
         mNoteEditor.setTextAppearance(this, TextAppearanceResources
                 .getTexAppearanceResource(mFontSizeId));
@@ -315,6 +339,8 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // singleTop 实例接收新入口时重新建立 WorkingNote，随后 onResume() 负责渲染。
+        // 这里不单独保存旧会话。排查连续从桌面打开不同便签时，可以从此处跟踪状态切换。
         initActivityState(intent);
     }
 
@@ -329,10 +355,12 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         if (!mWorkingNote.existInDatabase()) {
             saveNote();
         }
+        // 保存的是数据库 ID，正文和清单状态由便签记录恢复。
         outState.putLong(Intent.EXTRA_UID, mWorkingNote.getNoteId());
         Log.d(TAG, "Save working note id: " + mWorkingNote.getNoteId() + " onSaveInstanceState");
     }
 
+    // 触摸落在可见设置面板之外时消耗事件并关闭面板，底下的编辑控件不会收到该事件。
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
         if (mNoteBgColorSelector.getVisibility() == View.VISIBLE
@@ -400,6 +428,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onPause() {
         super.onPause();
+        // 返回列表、切换应用等都会让编辑页暂停，因此在这里也收集并尝试保存输入。
         if(saveNote()) {
             Log.d(TAG, "Note data was saved with length:" + mWorkingNote.getContent().length());
         }
@@ -442,6 +471,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             mSharedPrefs.edit().putInt(PREFERENCE_FONT_SIZE, mFontSizeId).commit();
             findViewById(sFontSelectorSelectionMap.get(mFontSizeId)).setVisibility(View.VISIBLE);
             if (mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST) {
+                // 重建清单行前先把尚未保存的文本和勾选状态收回模型，避免换字号时使用旧内容。
                 getWorkingText();
                 switchToListMode(mWorkingNote.getContent());
             } else {
@@ -452,6 +482,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         }
     }
 
+    // 返回键先关闭设置面板，只有没有面板需要关闭时才保存并退出编辑页。
     @Override
     public void onBackPressed() {
         if(clearSettingState()) {
@@ -473,6 +504,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         return false;
     }
 
+    // 颜色变更监听器将 WorkingNote 中的新颜色应用到正文和标题区域。
     public void onBackgroundColorChanged() {
         findViewById(sBgSelectorSelectionMap.get(mWorkingNote.getBgColorId())).setVisibility(
                 View.VISIBLE);
@@ -487,6 +519,8 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         }
         clearSettingState();
         menu.clear();
+        // 菜单先按便签类型加载，再根据清单模式和提醒状态调整。
+        // 新增通用操作时，同时检查 note_edit.xml、call_note_edit.xml 及 onOptionsItemSelected()。
         if (mWorkingNote.getFolderId() == Notes.ID_CALL_RECORD_FOLDER) {
             getMenuInflater().inflate(R.menu.call_note_edit, menu);
         } else {
@@ -530,10 +564,13 @@ public class NoteEditActivity extends Activity implements OnClickListener,
                 mFontSizeSelector.setVisibility(View.VISIBLE);
                 findViewById(sFontSelectorSelectionMap.get(mFontSizeId)).setVisibility(View.VISIBLE);
                 break;
+            // 以切换清单为例，菜单事件改变 WorkingNote 的模式，回调切换视图，
+            // 模式字段和转换后的正文在正常保存流程中一并处理。
             case R.id.menu_list_mode:
                 mWorkingNote.setCheckListMode(mWorkingNote.getCheckListMode() == 0 ?
                         TextNote.MODE_CHECK_LIST : 0);
                 break;
+            // 分享使用刚从编辑视图提取的正文。清单项的勾选标记随正文发送。
             case R.id.menu_share:
                 getWorkingText();
                 sendTo(this, mWorkingNote.getContent());
@@ -553,6 +590,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         return true;
     }
 
+    // 选择器从当前时间开始。确认后更新 WorkingNote 的提醒时间并请求设置闹钟。
     private void setReminder() {
         DateTimePickerDialog d = new DateTimePickerDialog(this, System.currentTimeMillis());
         d.setOnDateTimeSetListener(new OnDateTimeSetListener() {
@@ -586,6 +624,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         startActivity(intent);
     }
 
+    // 单条删除按是否配置同步账号选择直接删除或移入回收站，并终止当前编辑会话的后续保存。
     private void deleteCurrentNote() {
         if (mWorkingNote.existInDatabase()) {
             HashSet<Long> ids = new HashSet<Long>();
@@ -605,6 +644,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
                 }
             }
         }
+        // 即使便签尚未落库或数据库操作报告失败，当前编辑会话也会标为删除。
         mWorkingNote.markDeleted(true);
     }
 
@@ -622,10 +662,12 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         }
         if (mWorkingNote.getNoteId() > 0) {
             Intent intent = new Intent(this, AlarmReceiver.class);
+            // 用带便签 ID 的 URI 区分各条提醒，设置和取消时使用同一个 URI。
             intent.setData(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, mWorkingNote.getNoteId()));
             PendingIntent pendingIntent = PendingIntent.getBroadcast(this, 0, intent, 0);
             AlarmManager alarmManager = ((AlarmManager) getSystemService(ALARM_SERVICE));
             showAlertHeader();
+            // 新设和改期都使用由便签 URI 标识的闹钟。取消时以同一标识找到它。
             if(!set) {
                 alarmManager.cancel(pendingIntent);
             } else {
@@ -646,6 +688,8 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         updateWidget();
     }
 
+    // 移除当前项并将文本拼到相邻项，光标落在拼接点。
+    // 各编辑项缓存了自己的位置，删除后必须更新后续项的索引。
     public void onEditTextDelete(int index, String text) {
         int childCount = mEditTextList.getChildCount();
         if (childCount == 1) {
@@ -672,6 +716,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         edit.setSelection(length);
     }
 
+    // NoteEditText 已在光标处截断原项，传入的是应放进下一项的后半段。
     public void onEditTextEnter(int index, String text) {
         /**
          * Should not happen, check for debug
@@ -701,6 +746,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
                 index++;
             }
         }
+        // 在已保存的项目后留一个空白编辑项，方便继续添加下一条。
         mEditTextList.addView(getListItem("", index));
         mEditTextList.getChildAt(index).findViewById(R.id.et_edit_text).requestFocus();
 
@@ -708,6 +754,8 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         mEditTextList.setVisibility(View.VISIBLE);
     }
 
+    // 搜索建议用 SQLite LIKE 筛选，编辑页直接把 USER_QUERY 当成 Java 正则高亮。
+    // 排查特殊符号时需要分别核对匹配规则和高亮规则。
     private Spannable getHighlightQueryResult(String fullText, String userQuery) {
         SpannableString spannable = new SpannableString(fullText == null ? "" : fullText);
         if (!TextUtils.isEmpty(userQuery)) {
@@ -785,6 +833,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     private boolean getWorkingText() {
         boolean hasChecked = false;
         if (mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST) {
+            // 清单以逐行文本保存，每行行首的标记用于重新打开时恢复勾选状态。
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < mEditTextList.getChildCount(); i++) {
                 View view = mEditTextList.getChildAt(i);
@@ -802,11 +851,15 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         } else {
             mWorkingNote.setWorkingText(mNoteEditor.getText().toString());
         }
+        // 返回值只表示清单里是否有已勾选项，切回普通文本时据此决定是否去掉未勾选标记。
         return hasChecked;
     }
 
     private boolean saveNote() {
+        // 先把视图中的最新输入同步到 WorkingNote，模型才能判断正文是否有变化。
         getWorkingText();
+        // RESULT_OK 供列表刷新时使用。这里沿用 WorkingNote 的返回值，
+        // 正文写入结果没有单独传回列表。
         boolean saved = mWorkingNote.saveNote();
         if (saved) {
             /**
@@ -821,6 +874,10 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         return saved;
     }
 
+    /**
+     * 快捷方式携带便签 ID。点击后走 ACTION_VIEW，
+     * 编辑页先确认便签仍可见，再从数据库读取正文。
+     */
     private void sendToDesktop() {
         /**
          * Before send message to home, we should make sure that current
@@ -842,6 +899,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             sender.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
                     Intent.ShortcutIconResource.fromContext(this, R.drawable.icon_app));
             sender.putExtra("duplicate", true);
+            // 旧版桌面通过广播接收快捷方式请求，这里没有检查桌面是否安装成功。
             sender.setAction("com.android.launcher.action.INSTALL_SHORTCUT");
             showToast(R.string.info_note_enter_desktop);
             sendBroadcast(sender);

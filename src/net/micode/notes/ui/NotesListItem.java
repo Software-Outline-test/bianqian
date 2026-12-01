@@ -30,6 +30,8 @@ import net.micode.notes.tool.DataUtils;
 import net.micode.notes.tool.ResourceParser.NoteItemBgResources;
 
 
+// 复用 note_item 布局显示普通便签、文件夹入口和通话便签。
+// NotesListAdapter 每次绑定时传入当前数据和勾选状态。
 public class NotesListItem extends LinearLayout {
     private ImageView mAlert;
     private TextView mTitle;
@@ -49,6 +51,7 @@ public class NotesListItem extends LinearLayout {
     }
 
     public void bind(Context context, NoteItemData data, boolean choiceMode, boolean checked) {
+        // 复用的视图可能曾显示另一种记录，绑定时要按新记录重置复选框和提示图标。
         if (choiceMode && data.getType() == Notes.TYPE_NOTE) {
             mCheckBox.setVisibility(View.VISIBLE);
             mCheckBox.setChecked(checked);
@@ -57,6 +60,7 @@ public class NotesListItem extends LinearLayout {
         }
 
         mItemData = data;
+        // 记录 ID 等于通话文件夹 ID 时显示入口。父 ID 等于它时显示通话便签及联系人名称。
         if (data.getId() == Notes.ID_CALL_RECORD_FOLDER) {
             mCallName.setVisibility(View.GONE);
             mAlert.setVisibility(View.VISIBLE);
@@ -94,11 +98,14 @@ public class NotesListItem extends LinearLayout {
                 }
             }
         }
+        // 相对时间取自便签的修改时间。通话发生时间由通话数据行单独保存。
         mTime.setText(DateUtils.getRelativeTimeSpanString(data.getModifiedDate()));
 
         setBackground(data);
     }
 
+    // 每条便签按颜色和位置挑选背景，位置分为独立、首行、中间和末行。
+    // 紧跟文件夹的便签可能是新一组的首行或独立行，位置由 NoteItemData 判断。
     private void setBackground(NoteItemData data) {
         int id = data.getBgColorId();
         if (data.getType() == Notes.TYPE_NOTE) {
