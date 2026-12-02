@@ -18,6 +18,8 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name">便簽</string>
+    <string name="note_delete_failed">刪除失敗，便簽仍保留，請重試。</string>
+    <string name="note_move_failed">移動失敗，所選便簽仍保留，請重試。</string>
     <string name="app_widget2x2">便簽2x2</string>
     <string name="app_widget4x4">便簽4x4</string>
     <string name="widget_havenot_content">沒有關聯內容，點擊新建便簽。</string>
@@ -73,9 +75,9 @@
     <string name="shortcut_widget_alternative">如需將便籤放到目前桌面，請長按桌面空白處，選擇「小工具」，再新增「便籤」小工具。</string>
     <string name="shortcut_manual_alternative">已將這條便籤加入應用程式捷徑。請長按「便籤」應用程式圖示，將這條便籤拖到桌面。如果桌面沒有顯示捷徑，也可以長按桌面空白處新增「便籤」小工具。</string>
     <string name="alert_title_delete">刪除</string>
-    <string name="alert_message_delete_notes">确认要刪除所選的 %d 條便籤嗎?</string>
-    <string name="alert_message_delete_note">确认要删除該條便籤嗎?</string>
-    <string name="alert_message_delete_folder">確認刪除檔夾及所包含的便簽嗎？</string>
+    <string name="alert_message_delete_notes">将所选的 %d 条便签移至回收站？</string>
+    <string name="alert_message_delete_note">将此便签移至回收站？之后可以恢复。</string>
+    <string name="alert_message_delete_folder">将此文件夹及其中的便签移至回收站？之后可以恢复。</string>
     <string name="error_sdcard_unmounted">SD卡被佔用，不能操作</string>
     <string name="error_sdcard_export">導出至所選檔案時發生錯誤</string>
     <string name="exported_to_selected_file">便籤已導出至所選檔案。</string>
@@ -133,4 +135,9 @@
     </plurals>
 
     <string name="more_options">更多選項</string>
+    <string name="note_discard_and_exit">直接退出</string>
+    <string name="note_unsaved_changes">是否儲存本次修改？</string>
+    <string name="note_checkpoint_failed">讀取已儲存狀態失敗，請重試</string>
+    <string name="note_discard_failed">放棄修改失敗，已保留目前編輯內容，請重試</string>
+    <string name="note_discard_refresh_failed">便箋已還原，但提醒或桌面元件更新失敗</string>
 </resources>

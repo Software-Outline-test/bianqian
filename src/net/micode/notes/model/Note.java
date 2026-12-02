@@ -43,14 +43,7 @@ public class Note {
      * Create a new note id for adding a new note to databases
      */
     public static synchronized long getNewNoteId(Context context, long folderId) {
-        // Create a new note in the database
-        ContentValues values = new ContentValues();
-        long createdTime = System.currentTimeMillis();
-        values.put(NoteColumns.CREATED_DATE, createdTime);
-        values.put(NoteColumns.MODIFIED_DATE, createdTime);
-        values.put(NoteColumns.TYPE, Notes.TYPE_NOTE);
-        values.put(NoteColumns.LOCAL_MODIFIED, 1);
-        values.put(NoteColumns.PARENT_ID, folderId);
+        ContentValues values = newNoteValues(folderId);
         try {
             Uri uri = context.getContentResolver().insert(Notes.CONTENT_NOTE_URI, values);
             if (uri != null) {
@@ -101,38 +94,79 @@ public class Note {
         return mNoteDiffValues.size() > 0 || mNoteData.isLocalModified();
     }
 
+    private static ContentValues newNoteValues(long folderId) {
+        ContentValues values = new ContentValues();
+        long now = System.currentTimeMillis();
+        values.put(NoteColumns.CREATED_DATE, now);
+        values.put(NoteColumns.MODIFIED_DATE, now);
+        values.put(NoteColumns.TYPE, Notes.TYPE_NOTE);
+        values.put(NoteColumns.LOCAL_MODIFIED, 1);
+        values.put(NoteColumns.PARENT_ID, folderId);
+        return values;
+    }
+
+    public long createNote(Context context, long folderId) {
+        return persist(context, 0, folderId);
+    }
+
     public boolean syncNote(Context context, long noteId) {
         if (noteId <= 0) {
             throw new IllegalArgumentException("Wrong note id:" + noteId);
         }
+        return !isLocalModified() || persist(context, noteId, 0) > 0;
+    }
 
-        if (!isLocalModified()) {
-            return true;
-        }
-
-        /**
-         * In theory, once data changed, the note should be updated on {@link NoteColumns#LOCAL_MODIFIED} and
-         * {@link NoteColumns#MODIFIED_DATE}. For data safety, though update note fails, we also update the
-         * note data info
-         */
+    /** Commit the note row and its data together; keep pending values on failure. */
+    private long persist(Context context, long noteId, long folderId) {
+        ArrayList<ContentProviderOperation> operations =
+                new ArrayList<ContentProviderOperation>();
+        boolean creating = noteId == 0;
+        ContentValues values = creating ? newNoteValues(folderId) : new ContentValues();
+        values.putAll(mNoteDiffValues);
+        ContentProviderOperation.Builder noteOperation = creating
+                ? ContentProviderOperation.newInsert(Notes.CONTENT_NOTE_URI)
+                : ContentProviderOperation.newUpdate(
+                        ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, noteId))
+                        .withSelection(RecycleBin.ACTIVE, null).withExpectedCount(1);
+        operations.add(noteOperation.withValues(values).build());
+        int textIndex = mNoteData.addOperation(operations, mNoteData.mTextDataValues,
+                mNoteData.mTextDataId, TextNote.CONTENT_ITEM_TYPE, noteId);
+        int callIndex = mNoteData.addOperation(operations, mNoteData.mCallDataValues,
+                mNoteData.mCallDataId, CallNote.CONTENT_ITEM_TYPE, noteId);
         try {
-            if (context.getContentResolver().update(
-                    ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, noteId), mNoteDiffValues,
-                    null, null) != 1) {
-                Log.e(TAG, "Could not update note");
-                return false;
+            ContentProviderResult[] results = context.getContentResolver().applyBatch(
+                    Notes.AUTHORITY, operations);
+            if (results == null || results.length != operations.size()) {
+                return 0;
             }
-            if (mNoteData.isLocalModified()
-                    && mNoteData.pushIntoContentResolver(context, noteId) == null) {
-                return false;
+            long savedId = creating ? insertedId(results[0]) : noteId;
+            if (savedId <= 0 || (!creating && !updatedOneRow(results[0]))) {
+                return 0;
             }
-        } catch (RuntimeException e) {
-            SafeLog.error(TAG, "Save failed", e);
-            return false;
+            // Validate every result before changing any in-memory IDs or pending values.
+            long textId = mNoteData.savedDataId(results, textIndex, mNoteData.mTextDataId);
+            long callId = mNoteData.savedDataId(results, callIndex, mNoteData.mCallDataId);
+            if (textId < 0 || callId < 0) {
+                return 0;
+            }
+            mNoteData.mTextDataId = textId;
+            mNoteData.mCallDataId = callId;
+            mNoteData.mTextDataValues.clear();
+            mNoteData.mCallDataValues.clear();
+            mNoteDiffValues.clear();
+            return savedId;
+        } catch (RemoteException | OperationApplicationException | RuntimeException e) {
+            SafeLog.error(TAG, "Save note transaction failed", e);
+            return 0;
         }
+    }
 
-        mNoteDiffValues.clear();
-        return true;
+    private static long insertedId(ContentProviderResult result) {
+        return result == null || result.uri == null ? 0 : ContentUris.parseId(result.uri);
+    }
+
+    private static boolean updatedOneRow(ContentProviderResult result) {
+        return result != null && result.count != null && result.count == 1;
     }
 
     private class NoteData {
@@ -183,84 +217,41 @@ public class Note {
             mNoteDiffValues.put(NoteColumns.MODIFIED_DATE, System.currentTimeMillis());
         }
 
-        Uri pushIntoContentResolver(Context context, long noteId) {
-            /**
-             * Check for safety
-             */
-            if (noteId <= 0) {
-                throw new IllegalArgumentException("Wrong note id:" + noteId);
+        private int addOperation(ArrayList<ContentProviderOperation> operations,
+                ContentValues pending, long dataId, String mimeType, long noteId) {
+            if (pending.size() == 0) {
+                return -1;
             }
+            ContentValues values = new ContentValues(pending);
+            ContentProviderOperation.Builder operation;
+            if (dataId == 0) {
+                values.put(DataColumns.MIME_TYPE, mimeType);
+                operation = ContentProviderOperation.newInsert(Notes.CONTENT_DATA_URI);
+            } else {
+                operation = ContentProviderOperation.newUpdate(
+                        ContentUris.withAppendedId(Notes.CONTENT_DATA_URI, dataId))
+                        .withExpectedCount(1);
+            }
+            operation.withValues(values);
+            if (noteId == 0) {
+                operation.withValueBackReference(DataColumns.NOTE_ID, 0);
+            } else {
+                operation.withValue(DataColumns.NOTE_ID, noteId);
+            }
+            int index = operations.size();
+            operations.add(operation.build());
+            return index;
+        }
 
-            ArrayList<ContentProviderOperation> operations = new ArrayList<ContentProviderOperation>();
-            int textIndex = -1;
-            int callIndex = -1;
-            if (mTextDataValues.size() > 0) {
-                ContentValues values = new ContentValues(mTextDataValues);
-                values.put(DataColumns.NOTE_ID, noteId);
-                textIndex = operations.size();
-                if (mTextDataId == 0) {
-                    values.put(DataColumns.MIME_TYPE, TextNote.CONTENT_ITEM_TYPE);
-                    operations.add(ContentProviderOperation.newInsert(Notes.CONTENT_DATA_URI)
-                            .withValues(values).build());
-                } else {
-                    operations.add(ContentProviderOperation.newUpdate(ContentUris.withAppendedId(
-                            Notes.CONTENT_DATA_URI, mTextDataId)).withValues(values)
-                            .withExpectedCount(1).build());
-                }
+        private long savedDataId(ContentProviderResult[] results, int index, long oldId) {
+            if (index < 0) {
+                return oldId;
             }
-            if (mCallDataValues.size() > 0) {
-                ContentValues values = new ContentValues(mCallDataValues);
-                values.put(DataColumns.NOTE_ID, noteId);
-                callIndex = operations.size();
-                if (mCallDataId == 0) {
-                    values.put(DataColumns.MIME_TYPE, CallNote.CONTENT_ITEM_TYPE);
-                    operations.add(ContentProviderOperation.newInsert(Notes.CONTENT_DATA_URI)
-                            .withValues(values).build());
-                } else {
-                    operations.add(ContentProviderOperation.newUpdate(ContentUris.withAppendedId(
-                            Notes.CONTENT_DATA_URI, mCallDataId)).withValues(values)
-                            .withExpectedCount(1).build());
-                }
+            if (oldId == 0) {
+                long id = insertedId(results[index]);
+                return id > 0 ? id : -1;
             }
-            try {
-                ContentProviderResult[] results = context.getContentResolver().applyBatch(
-                        Notes.AUTHORITY, operations);
-                if (results == null || results.length != operations.size()) {
-                    return null;
-                }
-                if (textIndex >= 0) {
-                    if (results[textIndex] == null || (mTextDataId == 0
-                            ? results[textIndex].uri == null : results[textIndex].count == null
-                            || results[textIndex].count != 1)) {
-                        return null;
-                    }
-                }
-                if (callIndex >= 0) {
-                    if (results[callIndex] == null || (mCallDataId == 0
-                            ? results[callIndex].uri == null : results[callIndex].count == null
-                            || results[callIndex].count != 1)) {
-                        return null;
-                    }
-                }
-                if (textIndex >= 0) {
-                    if (mTextDataId == 0) {
-                        mTextDataId = ContentUris.parseId(results[textIndex].uri);
-                    }
-                    mTextDataValues.clear();
-                }
-                if (callIndex >= 0) {
-                    if (mCallDataId == 0) {
-                        mCallDataId = ContentUris.parseId(results[callIndex].uri);
-                    }
-                    mCallDataValues.clear();
-                }
-                return ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, noteId);
-            } catch (RemoteException e) {
-                SafeLog.error(TAG, "Could not save note data", e);
-            } catch (OperationApplicationException e) {
-                SafeLog.error(TAG, "Could not save note data", e);
-            }
-            return null;
+            return updatedOneRow(results[index]) ? oldId : -1;
         }
     }
 }

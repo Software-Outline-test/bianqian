@@ -25,6 +25,7 @@ import android.util.Log;
 
 import net.micode.notes.R;
 import net.micode.notes.data.Notes;
+import net.micode.notes.model.RecycleBin;
 import net.micode.notes.data.Notes.DataColumns;
 import net.micode.notes.data.Notes.DataConstants;
 import net.micode.notes.data.Notes.NoteColumns;
@@ -124,7 +125,7 @@ public class BackupUtils {
         private void exportFolderToText(String folderId, PrintStream ps) {
             // Query notes belong to this folder
             Cursor notesCursor = mContext.getContentResolver().query(Notes.CONTENT_NOTE_URI,
-                    NOTE_PROJECTION, NoteColumns.PARENT_ID + "=?", new String[] {
+                    NOTE_PROJECTION, NoteColumns.PARENT_ID + "=? AND " + RecycleBin.ACTIVE, new String[] {
                         folderId
                     }, null);
 
@@ -148,6 +149,13 @@ public class BackupUtils {
          * Export note identified by id to a print stream
          */
         private void exportNoteToText(String noteId, PrintStream ps) {
+            try (Cursor note = mContext.getContentResolver().query(Notes.CONTENT_NOTE_URI,
+                    new String[] {NoteColumns.TITLE}, NoteColumns.ID + "=?",
+                    new String[] {noteId}, null)) {
+                if (note != null && note.moveToFirst() && !TextUtils.isEmpty(note.getString(0))) {
+                    ps.println(note.getString(0));
+                }
+            }
             Cursor dataCursor = mContext.getContentResolver().query(Notes.CONTENT_DATA_URI,
                     DATA_PROJECTION, DataColumns.NOTE_ID + "=?", new String[] {
                         noteId
@@ -217,7 +225,7 @@ public class BackupUtils {
                     Notes.CONTENT_NOTE_URI,
                     NOTE_PROJECTION,
                     "(" + NoteColumns.TYPE + "=" + Notes.TYPE_FOLDER + " AND "
-                            + NoteColumns.PARENT_ID + "<>" + Notes.ID_TRASH_FOLER + ") OR "
+                            + NoteColumns.PARENT_ID + "<>" + Notes.ID_TRASH_FOLER + " AND " + RecycleBin.ACTIVE + ") OR "
                             + NoteColumns.ID + "=" + Notes.ID_CALL_RECORD_FOLDER, null, null);
 
             if (folderCursor != null) {
@@ -245,7 +253,7 @@ public class BackupUtils {
                     Notes.CONTENT_NOTE_URI,
                     NOTE_PROJECTION,
                     NoteColumns.TYPE + "=" + +Notes.TYPE_NOTE + " AND " + NoteColumns.PARENT_ID
-                            + "=0", null, null);
+                            + "=0 AND " + RecycleBin.ACTIVE, null, null);
 
             if (noteCursor != null) {
                 if (noteCursor.moveToFirst()) {

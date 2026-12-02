@@ -18,11 +18,12 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name">便签</string>
+    <string name="note_delete_failed">删除失败，便签仍保留，请重试。</string>
+    <string name="note_move_failed">移动失败，所选便签仍保留，请重试。</string>
     <string name="note_save">保存</string>
     <string name="note_exit">退出</string>
     <string name="note_save_and_exit">保存并退出</string>
-    <string name="note_keep_editing">继续编辑</string>
-    <string name="note_unsaved_changes">便签内容尚未保存，是否保存后退出？</string>
+    <string name="note_unsaved_changes">是否保存本次修改？</string>
     <string name="note_save_failed">保存便签失败</string>
     <string name="app_widget2x2">便签2x2</string>
     <string name="app_widget4x4">便签4x4</string>
@@ -78,9 +79,9 @@
     <string name="shortcut_widget_alternative">如需将便签放到当前桌面，请长按桌面空白处，选择“小组件”，再添加“便签”小组件。</string>
     <string name="shortcut_manual_alternative">已将该便签加入应用快捷方式。请长按“便签”应用图标，将这条便签拖到桌面。如果桌面没有显示快捷方式，也可以长按桌面空白处添加“便签”小组件。</string>
     <string name="alert_title_delete">删除</string>
-    <string name="alert_message_delete_notes">确认要删除所选的 %d 条便签吗?</string>
-    <string name="alert_message_delete_note">确认要删除该条便签吗?</string>
-    <string name="alert_message_delete_folder">确认删除文件夹及所包含的便签吗？</string>
+    <string name="alert_message_delete_notes">将所选的 %d 条便签移至回收站？</string>
+    <string name="alert_message_delete_note">将此便签移至回收站？之后可以恢复。</string>
+    <string name="alert_message_delete_folder">将此文件夹及其中的便签移至回收站？之后可以恢复。</string>
     <string name="format_move_notes_to_folder">已将所选 %1$d 条便签移到 %2$s 文件夹</string>
     <!-- export text -->
     <string name="error_sdcard_unmounted">SD卡被占用，不能操作</string>
@@ -138,4 +139,8 @@
     </plurals>
 
     <string name="more_options">更多选项</string>
+    <string name="note_discard_and_exit">直接退出</string>
+    <string name="note_checkpoint_failed">读取已保存状态失败，请重试</string>
+    <string name="note_discard_failed">放弃修改失败，已保留当前编辑内容，请重试</string>
+    <string name="note_discard_refresh_failed">便签已还原，但提醒或桌面组件刷新失败</string>
 </resources>

@@ -90,6 +90,9 @@
                 android:resource="@xml/searchable" />
         </activity>
 
+        <activity android:name=".ui.RecycleBinActivity"
+            android:exported="false" android:theme="@style/RecycleBinTheme" />
+
         <provider
             android:name="net.micode.notes.data.NotesProvider"
             android:authorities="micode_notes"

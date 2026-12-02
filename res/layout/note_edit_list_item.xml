@@ -30,9 +30,12 @@
 
     <net.micode.notes.ui.NoteEditText
         android:id="@+id/et_edit_text"
-        android:layout_width="fill_parent"
+        android:layout_width="0dip"
+        android:layout_weight="1"
         android:layout_height="wrap_content"
         android:lineSpacingMultiplier="1.2"
+        android:padding="0dp"
+        android:includeFontPadding="false"
         android:layout_gravity="center_vertical"
         android:textAppearance="@style/TextAppearancePrimaryItem"
         android:background="@null" />

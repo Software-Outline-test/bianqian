@@ -27,6 +27,7 @@ import net.micode.notes.tool.SafeLog;
 
 import net.micode.notes.R;
 import net.micode.notes.data.Notes;
+import net.micode.notes.model.RecycleBin;
 import net.micode.notes.data.Notes.DataColumns;
 import net.micode.notes.data.Notes.NoteColumns;
 import net.micode.notes.gtask.data.MetaData;
@@ -258,6 +259,8 @@ public class GTaskManager {
             return;
         }
 
+        RecycleBinSync.exclude(mContentResolver, mGTaskHashMap, mGTaskListHashMap);
+
         // for local deleted note
         try {
             c = mContentResolver.query(Notes.CONTENT_NOTE_URI, SqlNote.PROJECTION_NOTE,
@@ -291,7 +294,7 @@ public class GTaskManager {
         // for note existing in database
         try {
             c = mContentResolver.query(Notes.CONTENT_NOTE_URI, SqlNote.PROJECTION_NOTE,
-                    "(type=? AND parent_id<>?)", new String[] {
+                    "(type=? AND parent_id<>?) AND " + RecycleBin.ACTIVE, new String[] {
                             String.valueOf(Notes.TYPE_NOTE), String.valueOf(Notes.ID_TRASH_FOLER)
                     }, NoteColumns.TYPE + " DESC");
             if (c != null) {
@@ -426,7 +429,7 @@ public class GTaskManager {
         // for local existing folders
         try {
             c = mContentResolver.query(Notes.CONTENT_NOTE_URI, SqlNote.PROJECTION_NOTE,
-                    "(type=? AND parent_id<>?)", new String[] {
+                    "(type=? AND parent_id<>?) AND " + RecycleBin.ACTIVE, new String[] {
                             String.valueOf(Notes.TYPE_FOLDER), String.valueOf(Notes.ID_TRASH_FOLER)
                     }, NoteColumns.TYPE + " DESC");
             if (c != null) {
@@ -758,7 +761,7 @@ public class GTaskManager {
         Cursor c = null;
         try {
             c = mContentResolver.query(Notes.CONTENT_NOTE_URI, SqlNote.PROJECTION_NOTE,
-                    "(type<>? AND parent_id<>?)", new String[] {
+                    "(type<>? AND parent_id<>?) AND " + RecycleBin.ACTIVE, new String[] {
                             String.valueOf(Notes.TYPE_SYSTEM), String.valueOf(Notes.ID_TRASH_FOLER)
                     }, NoteColumns.TYPE + " DESC");
             if (c != null) {

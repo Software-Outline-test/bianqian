@@ -31,7 +31,7 @@ import net.micode.notes.data.Notes.NoteColumns;
 public class NotesDatabaseHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "note.db";
 
-    private static final int DB_VERSION = 4;
+    private static final int DB_VERSION = 7;
 
     public interface TABLE {
         public static final String NOTE = "note";
@@ -61,7 +61,12 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
             NoteColumns.LOCAL_MODIFIED + " INTEGER NOT NULL DEFAULT 0," +
             NoteColumns.ORIGIN_PARENT_ID + " INTEGER NOT NULL DEFAULT 0," +
             NoteColumns.GTASK_ID + " TEXT NOT NULL DEFAULT ''," +
-            NoteColumns.VERSION + " INTEGER NOT NULL DEFAULT 0" +
+            NoteColumns.VERSION + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.TAGS + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.RECYCLED_DATE + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.RECYCLE_PARENT_ID + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.RECYCLE_GROUP + " TEXT NOT NULL DEFAULT ''," +
+            NoteColumns.TITLE + " TEXT NOT NULL DEFAULT ''" +
         ")";
 
     private static final String CREATE_DATA_TABLE_SQL =
@@ -269,6 +274,10 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         values.put(NoteColumns.ID, Notes.ID_TRASH_FOLER);
         values.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
         db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
+        values.clear();
+        values.put(NoteColumns.ID, Notes.ID_RECYCLE_FOLDER);
+        values.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
+        db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
     public void createDataTable(SQLiteDatabase db) {
@@ -299,6 +308,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         createNoteTable(db);
         createDataTable(db);
+        createIdAllocator(db);
     }
 
     @Override
@@ -314,6 +324,27 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
                 case 3:
                     upgradeToV4(db);
                     break;
+                case 4:
+                    // Additive migration: existing notes, IDs and content are preserved.
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.TAGS,
+                            "INTEGER NOT NULL DEFAULT 0");
+                    break;
+                case 5:
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.RECYCLED_DATE,
+                            "INTEGER NOT NULL DEFAULT 0");
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.RECYCLE_PARENT_ID,
+                            "INTEGER NOT NULL DEFAULT 0");
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.RECYCLE_GROUP,
+                            "TEXT NOT NULL DEFAULT ''");
+                    ContentValues recycle = new ContentValues();
+                    recycle.put(NoteColumns.ID, Notes.ID_RECYCLE_FOLDER);
+                    recycle.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
+                    db.insertWithOnConflict(TABLE.NOTE, null, recycle,
+                            SQLiteDatabase.CONFLICT_IGNORE);
+                    break;
+                case 6:
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.TITLE, "TEXT NOT NULL DEFAULT ''");
+                    break;
                 default:
                     throw new IllegalStateException("Unsupported notes database version " + version);
             }
@@ -321,6 +352,41 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         reCreateNoteTableTriggers(db);
         reCreateDataTableTriggers(db);
         db.execSQL(CREATE_DATA_NOTE_ID_INDEX_SQL);
+        createIdAllocator(db);
+    }
+
+    private void createIdAllocator(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS note_id_allocator (singleton INTEGER PRIMARY KEY,"
+                + " last_id INTEGER NOT NULL)");
+        db.execSQL("INSERT OR IGNORE INTO note_id_allocator(singleton,last_id)"
+                + " SELECT 1,MAX(0,COALESCE(MAX(_id),0)) FROM note");
+    }
+
+    /** Permanent deletion must not make an old folder ID or shortcut refer to a new note. */
+    public long insertNote(SQLiteDatabase db, ContentValues original) {
+        db.beginTransaction();
+        try {
+            ContentValues values = new ContentValues(original);
+            if (!values.containsKey(NoteColumns.ID)) {
+                try (Cursor cursor = db.rawQuery("SELECT MAX(last_id,"
+                        + "(SELECT COALESCE(MAX(_id),0) FROM note))"
+                        + " FROM note_id_allocator WHERE singleton=1", null)) {
+                    if (!cursor.moveToFirst() || cursor.getLong(0) == Long.MAX_VALUE) {
+                        throw new IllegalStateException("No note identifiers available");
+                    }
+                    values.put(NoteColumns.ID, cursor.getLong(0) + 1);
+                }
+            }
+            long id = db.insert(TABLE.NOTE, null, values);
+            if (id > 0) {
+                db.execSQL("UPDATE note_id_allocator SET last_id=MAX(last_id,?) WHERE singleton=1",
+                        new Object[] {id});
+            }
+            db.setTransactionSuccessful();
+            return id;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     private void upgradeToV2(SQLiteDatabase db) {

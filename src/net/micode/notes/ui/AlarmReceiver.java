@@ -19,12 +19,23 @@ package net.micode.notes.ui;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ContentUris;
+import net.micode.notes.data.Notes;
+import net.micode.notes.tool.DataUtils;
 
 public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || intent.getData() == null
                 || !"micode_notes".equals(intent.getData().getAuthority())) {
+            return;
+        }
+        try {
+            if (!DataUtils.visibleInNoteDatabase(context.getContentResolver(),
+                    ContentUris.parseId(intent.getData()), Notes.TYPE_NOTE)) {
+                return;
+            }
+        } catch (RuntimeException error) {
             return;
         }
         intent.setClass(context, AlarmAlertActivity.class);

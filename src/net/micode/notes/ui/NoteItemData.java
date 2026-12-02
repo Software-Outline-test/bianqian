@@ -24,6 +24,7 @@ import net.micode.notes.data.Contact;
 import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.NoteColumns;
 import net.micode.notes.tool.DataUtils;
+import net.micode.notes.tool.NotePreview;
 
 
 public class NoteItemData {
@@ -40,6 +41,8 @@ public class NoteItemData {
         NoteColumns.TYPE,
         NoteColumns.WIDGET_ID,
         NoteColumns.WIDGET_TYPE,
+        NoteColumns.TAGS,
+        NoteColumns.TITLE,
     };
 
     private static final int ID_COLUMN                    = 0;
@@ -55,6 +58,9 @@ public class NoteItemData {
     private static final int WIDGET_ID_COLUMN             = 10;
     private static final int WIDGET_TYPE_COLUMN           = 11;
 
+    private static final int TAGS_COLUMN                  = 12;
+    private static final int TITLE_COLUMN                 = 13;
+
     private long mId;
     private long mAlertDate;
     private int mBgColorId;
@@ -67,6 +73,7 @@ public class NoteItemData {
     private int mType;
     private int mWidgetId;
     private int mWidgetType;
+    private int mTags;
     private String mName;
     private String mPhoneNumber;
 
@@ -86,11 +93,14 @@ public class NoteItemData {
         mNotesCount = cursor.getInt(NOTES_COUNT_COLUMN);
         mParentId = cursor.getLong(PARENT_ID_COLUMN);
         mSnippet = cursor.getString(SNIPPET_COLUMN);
-        mSnippet = mSnippet.replace(NoteEditActivity.TAG_CHECKED, "").replace(
-                NoteEditActivity.TAG_UNCHECKED, "");
+        String title = cursor.getString(TITLE_COLUMN);
+        if (cursor.getInt(TYPE_COLUMN) == Notes.TYPE_NOTE) {
+            mSnippet = NotePreview.title(title, mSnippet);
+        }
         mType = cursor.getInt(TYPE_COLUMN);
         mWidgetId = cursor.getInt(WIDGET_ID_COLUMN);
         mWidgetType = cursor.getInt(WIDGET_TYPE_COLUMN);
+        mTags = cursor.getInt(TAGS_COLUMN);
 
         mPhoneNumber = "";
         if (mParentId == Notes.ID_CALL_RECORD_FOLDER) {
@@ -192,6 +202,10 @@ public class NoteItemData {
 
     public long getFolderId () {
         return mParentId;
+    }
+
+    public int getTags() {
+        return mTags;
     }
 
     public int getType() {

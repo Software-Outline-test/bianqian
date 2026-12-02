@@ -25,6 +25,7 @@ import android.content.Intent;
 import android.database.Cursor;
 
 import net.micode.notes.data.Notes;
+import net.micode.notes.model.RecycleBin;
 import net.micode.notes.data.Notes.NoteColumns;
 
 
@@ -46,7 +47,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
         long currentDate = System.currentTimeMillis();
         Cursor c = context.getContentResolver().query(Notes.CONTENT_NOTE_URI,
                 PROJECTION,
-                NoteColumns.ALERTED_DATE + ">? AND " + NoteColumns.TYPE + "=" + Notes.TYPE_NOTE,
+                NoteColumns.ALERTED_DATE + ">? AND " + NoteColumns.TYPE + "=" + Notes.TYPE_NOTE + " AND " + RecycleBin.ACTIVE,
                 new String[] { String.valueOf(currentDate) },
                 null);
 

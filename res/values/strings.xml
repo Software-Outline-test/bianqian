@@ -18,6 +18,8 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name">Notes</string>
+    <string name="note_delete_failed">Could not delete. Your note is still available. Please try again.</string>
+    <string name="note_move_failed">Could not move the selected notes. Please try again.</string>
     <string name="app_widget2x2">Notes 2x2</string>
     <string name="app_widget4x4">Notes 4x4</string>
     <string name="widget_havenot_content">No associated note found, click to create associated note.</string>
@@ -75,10 +77,10 @@
     <string name="error_shortcut_failed">Could not request a home screen shortcut</string>
     <string name="shortcut_widget_alternative">To keep a note on this home screen, touch and hold an empty area, choose Widgets, then add a Notes widget.</string>
     <string name="shortcut_manual_alternative">The note is available as an app shortcut. Touch and hold the Notes app icon, then drag this note to the home screen. If your launcher does not show it, add a Notes widget from the home screen instead.</string>
-    <string name="alert_message_delete_folder">Confirm to delete folder and its notes?</string>
+    <string name="alert_message_delete_folder">Move this folder and its notes to the recycle bin?</string>
     <string name="alert_title_delete">Delete selected notes</string>
-    <string name="alert_message_delete_notes">Confirm to delete the selected %d notes?</string>
-    <string name="alert_message_delete_note">Confirm to delete this note?</string>
+    <string name="alert_message_delete_notes">Move the selected %d notes to the recycle bin?</string>
+    <string name="alert_message_delete_note">Move this note to the recycle bin?</string>
     <string name="format_move_notes_to_folder">Have moved selected %1$d notes to %2$s folder</string>
     <!-- Error information -->
     <string name="error_sdcard_unmounted">SD card busy, not available now</string>
@@ -126,8 +128,7 @@
     <string name="note_save">Save</string>
     <string name="note_exit">Exit</string>
     <string name="note_save_and_exit">Save and exit</string>
-    <string name="note_keep_editing">Keep editing</string>
-    <string name="note_unsaved_changes">This note has unsaved changes. Save before exiting?</string>
+    <string name="note_unsaved_changes">Save your changes?</string>
     <string name="note_save_failed">Could not save the note</string>
     <string name="call_record_folder_name">Call notes</string>
     <string name="hint_foler_name">Input name</string>
@@ -147,4 +148,8 @@
     </plurals>
 
     <string name="more_options">More options</string>
+    <string name="note_discard_and_exit">Exit without saving</string>
+    <string name="note_checkpoint_failed">Could not read the saved note. Please try again.</string>
+    <string name="note_discard_failed">Could not discard changes. Your editing content has been kept. Please try again.</string>
+    <string name="note_discard_refresh_failed">The note was restored, but its reminder or widget could not be refreshed.</string>
 </resources>

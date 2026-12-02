@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tag_study">"Study"</string>
+    <string name="tag_work">"Work"</string>
+    <string name="tag_life">"Life"</string>
+    <string name="tag_meeting">"Meeting"</string>
+    <string name="tag_todo">"To-do"</string>
+    <string name="tag_idea">"Ideas"</string>
+    <string name="tag_reference">"Reference"</string>
+    <string name="tag_important">"Important"</string>
+    <string name="menu_note_tags">"Manage tags"</string>
+    <string name="menu_use_template">"Use template"</string>
+    <string name="filter_all_tags">"Tags: All notes ▾"</string>
+    <string name="filter_selected_tags">"Tags: %1$s ▾"</string>
+    <string name="filter_tags_title">"Filter by any selected tag"</string>
+    <string name="filter_tags_clear">"Show all"</string>
+    <string name="first_template_title">"Choose tags (optional)"</string>
+    <string name="choose_template">"Choose template"</string>
+    <string name="blank_note">"Blank note"</string>
+    <string name="template_choose_tag">"Choose a tag"</string>
+    <string name="template_none">"No templates available"</string>
+    <string name="template_existing_content">"This note has content. How should the template be inserted?"</string>
+    <string name="template_append">"Append"</string>
+    <string name="template_replace">"Replace text"</string>
+    <string name="template_replace_confirm">"Replace the current text with a blank template?"</string>
+    <string name="template_course">"Course notes"</string>
+    <string name="template_plan">"Study plan"</string>
+    <string name="template_shopping">"Shopping list"</string>
+    <string name="template_steps">"Instructions"</string>
+    <string name="template_idea">"Idea record"</string>
+    <string name="template_course_body">"Course:\n\n【Key points】\n· \n· \n\n【Understanding / Examples】\n\n【Questions】\n· "</string>
+    <string name="template_plan_body">"Study plan\n\n【Goal】\n\n【Tasks】\n□ \n□ \n□ \n\n【Progress / Adjustments】\n"</string>
+    <string name="template_shopping_body">"Shopping list\n\n【Food】\n□ \n□ \n\n【Household items】\n□ \n□ \n\n【Reminders】\n"</string>
+    <string name="template_steps_body">"Task:\n\n【Preparation】\n\n【Steps】\n1. \n2. \n3. \n\n【Notes】\n"</string>
+    <string name="template_idea_body">"Idea:\n\n【What came to mind】\n\n【Where to use it】\n\n【Next step】\n"</string>
+    <string name="note_creation_next">"Next"</string>
+    <string name="note_title_hint">Title</string>
+</resources>

@@ -45,4 +45,8 @@
     <item
         android:id="@+id/menu_delete_remind"
         android:title="@string/menu_remove_remind" />
+    <item android:id="@+id/menu_note_tags"
+        android:title="@string/menu_note_tags" />
+    <item android:id="@+id/menu_use_template"
+        android:title="@string/menu_use_template" />
 </menu>

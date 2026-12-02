@@ -28,6 +28,7 @@ import android.widget.RemoteViews;
 
 import net.micode.notes.R;
 import net.micode.notes.data.Notes;
+import net.micode.notes.model.RecycleBin;
 import net.micode.notes.data.Notes.NoteColumns;
 import net.micode.notes.tool.ResourceParser;
 import net.micode.notes.ui.NoteEditActivity;
@@ -37,12 +38,14 @@ public abstract class NoteWidgetProvider extends AppWidgetProvider {
     public static final String [] PROJECTION = new String [] {
         NoteColumns.ID,
         NoteColumns.BG_COLOR_ID,
-        NoteColumns.SNIPPET
+        NoteColumns.SNIPPET,
+        NoteColumns.TITLE
     };
 
     public static final int COLUMN_ID           = 0;
     public static final int COLUMN_BG_COLOR_ID  = 1;
     public static final int COLUMN_SNIPPET      = 2;
+    private static final int COLUMN_TITLE = 3;
 
     private static final String TAG = "NoteWidgetProvider";
 
@@ -86,7 +89,7 @@ public abstract class NoteWidgetProvider extends AppWidgetProvider {
     private Cursor getNoteWidgetInfo(Context context, int widgetId) {
         return context.getContentResolver().query(Notes.CONTENT_NOTE_URI,
                 PROJECTION,
-                NoteColumns.WIDGET_ID + "=? AND " + NoteColumns.PARENT_ID + "<>?",
+                NoteColumns.WIDGET_ID + "=? AND " + NoteColumns.PARENT_ID + "<>? AND " + RecycleBin.ACTIVE,
                 new String[] { String.valueOf(widgetId), String.valueOf(Notes.ID_TRASH_FOLER) },
                 null);
     }
@@ -114,6 +117,10 @@ public abstract class NoteWidgetProvider extends AppWidgetProvider {
                         return;
                     }
                     snippet = c.getString(COLUMN_SNIPPET);
+                    String title = c.getString(COLUMN_TITLE);
+                    if (title != null && title.trim().length() > 0) {
+                        snippet = title + (snippet.length() == 0 ? "" : "\n" + snippet);
+                    }
                     bgId = c.getInt(COLUMN_BG_COLOR_ID);
                     intent.putExtra(Intent.EXTRA_UID, c.getLong(COLUMN_ID));
                     intent.setAction(Intent.ACTION_VIEW);

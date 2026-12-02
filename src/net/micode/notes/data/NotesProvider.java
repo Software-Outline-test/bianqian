@@ -15,6 +15,7 @@
  */
 
 package net.micode.notes.data;
+import net.micode.notes.model.RecycleBin;
 
 
 import android.app.SearchManager;
@@ -74,7 +75,8 @@ public class NotesProvider extends ContentProvider {
      */
     private static final String NOTES_SEARCH_PROJECTION = NoteColumns.ID + ","
         + NoteColumns.ID + " AS " + SearchManager.SUGGEST_COLUMN_INTENT_EXTRA_DATA + ","
-        + "TRIM(REPLACE(" + NoteColumns.SNIPPET + ", x'0A','')) AS " + SearchManager.SUGGEST_COLUMN_TEXT_1 + ","
+        + "TRIM(REPLACE(CASE WHEN TRIM(" + NoteColumns.TITLE + ")<>'' THEN "
+        + NoteColumns.TITLE + " ELSE " + NoteColumns.SNIPPET + " END, x'0A','')) AS " + SearchManager.SUGGEST_COLUMN_TEXT_1 + ","
         + "TRIM(REPLACE(" + NoteColumns.SNIPPET + ", x'0A','')) AS " + SearchManager.SUGGEST_COLUMN_TEXT_2 + ","
         + R.drawable.search_result + " AS " + SearchManager.SUGGEST_COLUMN_ICON_1 + ","
         + "'" + Intent.ACTION_VIEW + "' AS " + SearchManager.SUGGEST_COLUMN_INTENT_ACTION + ","
@@ -82,9 +84,10 @@ public class NotesProvider extends ContentProvider {
 
     private static String NOTES_SNIPPET_SEARCH_QUERY = "SELECT " + NOTES_SEARCH_PROJECTION
         + " FROM " + TABLE.NOTE
-        + " WHERE " + NoteColumns.SNIPPET + " LIKE ? ESCAPE '\\'"
+        + " WHERE (" + NoteColumns.SNIPPET + " LIKE ? ESCAPE '\\' OR "
+        + NoteColumns.TITLE + " LIKE ? ESCAPE '\\')"
         + " AND " + NoteColumns.PARENT_ID + "<>" + Notes.ID_TRASH_FOLER
-        + " AND " + NoteColumns.TYPE + "=" + Notes.TYPE_NOTE;
+        + " AND " + NoteColumns.TYPE + "=" + Notes.TYPE_NOTE + " AND " + RecycleBin.ACTIVE;
 
     @Override
     public boolean onCreate() {
@@ -155,7 +158,7 @@ public class NotesProvider extends ContentProvider {
                     searchString = "%" + searchString.replace("\\", "\\\\")
                             .replace("%", "\\%").replace("_", "\\_") + "%";
                     c = db.rawQuery(NOTES_SNIPPET_SEARCH_QUERY,
-                            new String[] { searchString });
+                            new String[] { searchString, searchString });
                 } catch (IllegalStateException ex) {
                     SafeLog.error(TAG, "Search failed", ex);
                 }
@@ -175,7 +178,7 @@ public class NotesProvider extends ContentProvider {
         long dataId = 0, noteId = 0, insertedId = 0;
         switch (mMatcher.match(uri)) {
             case URI_NOTE:
-                insertedId = noteId = db.insert(TABLE.NOTE, null, values);
+                insertedId = noteId = mHelper.insertNote(db, values);
                 break;
             case URI_DATA:
                 if (values.containsKey(DataColumns.NOTE_ID)) {

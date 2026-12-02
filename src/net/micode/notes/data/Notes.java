@@ -34,12 +34,15 @@ public class Notes {
     public static final int ID_TEMPARAY_FOLDER = -1;
     public static final int ID_CALL_RECORD_FOLDER = -2;
     public static final int ID_TRASH_FOLER = -3;
+    /** User-visible recycle bin, separate from the sync deletion queue. */
+    public static final int ID_RECYCLE_FOLDER = -4;
 
     public static final String INTENT_EXTRA_ALERT_DATE = "net.micode.notes.alert_date";
     public static final String INTENT_EXTRA_BACKGROUND_ID = "net.micode.notes.background_color_id";
     public static final String INTENT_EXTRA_WIDGET_ID = "net.micode.notes.widget_id";
     public static final String INTENT_EXTRA_WIDGET_TYPE = "net.micode.notes.widget_type";
     public static final String INTENT_EXTRA_FOLDER_ID = "net.micode.notes.folder_id";
+    public static final String INTENT_EXTRA_TAGS = "net.micode.notes.tags";
     public static final String INTENT_EXTRA_CALL_DATE = "net.micode.notes.call_date";
 
     public static final int TYPE_WIDGET_INVALIDE      = -1;
@@ -165,6 +168,13 @@ public class Notes {
          * <P> Type : INTEGER (long) </P>
          */
         public static final String VERSION = "version";
+
+        /** Local multi-label classification; bit assignments are defined by NoteTags. */
+        public static final String TAGS = "tags";
+        public static final String TITLE = "title";
+        public static final String RECYCLED_DATE = "recycled_date";
+        public static final String RECYCLE_PARENT_ID = "recycle_parent_id";
+        public static final String RECYCLE_GROUP = "recycle_group";
     }
 
     public interface DataColumns {

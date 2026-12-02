@@ -66,9 +66,12 @@ import android.widget.Toast;
 
 import net.micode.notes.R;
 import net.micode.notes.data.Notes;
+import net.micode.notes.model.RecycleBin;
+import net.micode.notes.tool.RecycleBinEffects;
 import net.micode.notes.data.Notes.NoteColumns;
 import net.micode.notes.gtask.remote.GTaskSyncService;
 import net.micode.notes.model.WorkingNote;
+import net.micode.notes.model.NoteTags;
 import net.micode.notes.tool.BackupUtils;
 import net.micode.notes.tool.DataUtils;
 import net.micode.notes.tool.ResourceParser;
@@ -81,6 +84,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.HashSet;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 
 public class NotesListActivity extends Activity implements OnClickListener, OnItemLongClickListener {
@@ -122,6 +126,12 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     private long mCurrentFolderId;
 
+    private int mTagFilter;
+    private Button mTagFilterButton;
+    private int mQueryGeneration;
+    private boolean mDestroyed;
+    private boolean mRecycleBusy;
+
     private ContentResolver mContentResolver;
 
     private ModeCallback mModeCallBack;
@@ -149,6 +159,10 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         setContentView(R.layout.note_list);
         DropdownMenu.bindOptionsButton(this);
         initResources();
+        if (savedInstanceState != null) {
+            mTagFilter = savedInstanceState.getInt("tag_filter") & NoteTags.ALL;
+        }
+        updateTagFilterButton();
 
         /**
          * Insert an introduction when user firstly use this application
@@ -272,6 +286,8 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         mNotesListView.setOnItemLongClickListener(this);
         mNotesListAdapter = new NotesListAdapter(this);
         mNotesListView.setAdapter(mNotesListAdapter);
+        mTagFilterButton = (Button) findViewById(R.id.filter_tags);
+        mTagFilterButton.setOnClickListener(view -> showTagFilter());
         mAddNewNote = (Button) findViewById(R.id.btn_new_note);
         mAddNewNote.setOnClickListener(this);
         mAddNewNote.setOnTouchListener(new NewNoteOnTouchListener());
@@ -354,6 +370,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
             mNotesListAdapter.setChoiceMode(false);
             mNotesListView.setLongClickable(true);
             mAddNewNote.setVisibility(View.VISIBLE);
+            findViewById(R.id.more_options).setVisibility(View.VISIBLE);
         }
 
         public void finishActionMode() {
@@ -464,13 +481,57 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     };
 
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("tag_filter", mTagFilter);
+    }
+
+    private void updateTagFilterButton() {
+        mTagFilterButton.setText(mTagFilter == 0 ? getString(R.string.filter_all_tags)
+                : getString(R.string.filter_selected_tags, NoteTags.display(this, mTagFilter)));
+    }
+
+    private void showTagFilter() {
+        boolean[] checked = NoteTags.checked(mTagFilter);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.filter_tags_title)
+                .setMultiChoiceItems(NoteTags.names(this), checked,
+                        (dialog, which, selected) -> checked[which] = selected)
+                .setPositiveButton(android.R.string.ok,
+                        (dialog, which) -> applyTagFilter(NoteTags.fromChecked(checked)))
+                .setNeutralButton(R.string.filter_tags_clear,
+                        (dialog, which) -> applyTagFilter(0))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void applyTagFilter(int tags) {
+        NoteTags.validate(tags);
+        mModeCallBack.finishActionMode();
+        mTagFilter = tags;
+        mCurrentFolderId = Notes.ID_ROOT_FOLDER;
+        mState = ListEditState.NOTE_LIST;
+        mTitleBar.setVisibility(View.GONE);
+        mAddNewNote.setVisibility(View.VISIBLE);
+        updateTagFilterButton();
+        startAsyncNotesListQuery();
+    }
+
     private void startAsyncNotesListQuery() {
         String selection = (mCurrentFolderId == Notes.ID_ROOT_FOLDER) ? ROOT_FOLDER_SELECTION
                 : NORMAL_SELECTION;
-        mBackgroundQueryHandler.startQuery(FOLDER_NOTE_LIST_QUERY_TOKEN, null,
-                Notes.CONTENT_NOTE_URI, NoteItemData.PROJECTION, selection, new String[] {
-                    String.valueOf(mCurrentFolderId)
-                }, NoteColumns.TYPE + " DESC," + NoteColumns.MODIFIED_DATE + " DESC");
+        selection = "(" + selection + ") AND " + RecycleBin.ACTIVE;
+        String[] arguments = { String.valueOf(mCurrentFolderId) };
+        if (mTagFilter != 0) {
+            // A category spans folders. Exclude tombstones and notes inside trashed folders.
+            selection = NoteTags.filterSelection();
+            arguments = NoteTags.filterArguments(mTagFilter);
+        }
+        mBackgroundQueryHandler.cancelOperation(FOLDER_NOTE_LIST_QUERY_TOKEN);
+        mBackgroundQueryHandler.startQuery(FOLDER_NOTE_LIST_QUERY_TOKEN, ++mQueryGeneration,
+                Notes.CONTENT_NOTE_URI, NoteItemData.PROJECTION, selection, arguments,
+                NoteColumns.TYPE + " DESC," + NoteColumns.MODIFIED_DATE + " DESC");
     }
 
     private final class BackgroundQueryHandler extends AsyncQueryHandler {
@@ -482,6 +543,12 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         protected void onQueryComplete(int token, Object cookie, Cursor cursor) {
             switch (token) {
                 case FOLDER_NOTE_LIST_QUERY_TOKEN:
+                    if (cookie instanceof Integer && ((Integer) cookie) != mQueryGeneration) {
+                        if (cursor != null) {
+                            cursor.close();
+                        }
+                        return;
+                    }
                     mNotesListAdapter.changeCursor(cursor);
                     break;
                 case FOLDER_LIST_QUERY_TOKEN:
@@ -504,8 +571,12 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         builder.setAdapter(adapter, new DialogInterface.OnClickListener() {
 
             public void onClick(DialogInterface dialog, int which) {
-                DataUtils.batchMoveToFolder(mContentResolver,
-                        mNotesListAdapter.getSelectedItemIds(), adapter.getItemId(which));
+                if (!DataUtils.batchMoveToFolder(mContentResolver,
+                        mNotesListAdapter.getSelectedItemIds(), adapter.getItemId(which))) {
+                    Toast.makeText(NotesListActivity.this, R.string.note_move_failed,
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 Toast.makeText(
                         NotesListActivity.this,
                         getString(R.string.format_move_notes_to_folder,
@@ -513,6 +584,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                                 adapter.getFolderName(NotesListActivity.this, which)),
                         Toast.LENGTH_SHORT).show();
                 mModeCallBack.finishActionMode();
+                startAsyncNotesListQuery();
             }
         });
         builder.show();
@@ -522,71 +594,73 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         Intent intent = new Intent(this, NoteEditActivity.class);
         intent.setAction(Intent.ACTION_INSERT_OR_EDIT);
         intent.putExtra(Notes.INTENT_EXTRA_FOLDER_ID, mCurrentFolderId);
+        intent.putExtra(Notes.INTENT_EXTRA_TAGS, mTagFilter);
         this.startActivityForResult(intent, REQUEST_CODE_NEW_NODE);
     }
 
     private void batchDelete() {
-        final HashSet<Long> selectedIds = mNotesListAdapter.getSelectedItemIds();
-        final HashSet<AppWidgetAttribute> selectedWidgets = mNotesListAdapter.getSelectedWidget();
-        new AsyncTask<Void, Void, HashSet<AppWidgetAttribute>>() {
-            protected HashSet<AppWidgetAttribute> doInBackground(Void... unused) {
-                if (!isSyncMode()) {
-                    // if not synced, delete notes directly
-                    if (DataUtils.batchDeleteNotes(mContentResolver, selectedIds)) {
-                    } else {
-                        Log.e(TAG, "Delete notes error, should not happens");
-                    }
-                } else {
-                    // in sync mode, we'll move the deleted note into the trash
-                    // folder
-                    if (!DataUtils.batchMoveToFolder(mContentResolver, selectedIds,
-                            Notes.ID_TRASH_FOLER)) {
-                        Log.e(TAG, "Move notes to trash folder error, should not happens");
-                    }
-                }
-                return selectedWidgets;
-            }
-
-            @Override
-            protected void onPostExecute(HashSet<AppWidgetAttribute> widgets) {
-                if (widgets != null) {
-                    for (AppWidgetAttribute widget : widgets) {
-                        if (widget.widgetId != AppWidgetManager.INVALID_APPWIDGET_ID
-                                && widget.widgetType != Notes.TYPE_WIDGET_INVALIDE) {
-                            updateWidget(widget.widgetId, widget.widgetType);
-                        }
-                    }
-                }
-                mModeCallBack.finishActionMode();
-                startAsyncNotesListQuery();
-            }
-        }.execute();
+        recycleItems(mNotesListAdapter.getSelectedItemIds(), true);
     }
 
     private void deleteFolder(long folderId) {
-        if (folderId == Notes.ID_ROOT_FOLDER) {
-            Log.e(TAG, "Wrong folder id, should not happen " + folderId);
-            return;
-        }
-
         HashSet<Long> ids = new HashSet<Long>();
         ids.add(folderId);
-        HashSet<AppWidgetAttribute> widgets = DataUtils.getFolderNoteWidget(mContentResolver,
-                folderId);
-        if (!isSyncMode()) {
-            // if not synced, delete folder directly
-            DataUtils.batchDeleteNotes(mContentResolver, ids);
-        } else {
-            // in sync mode, we'll move the deleted folder into the trash folder
-            DataUtils.batchMoveToFolder(mContentResolver, ids, Notes.ID_TRASH_FOLER);
+        recycleItems(ids, false);
+    }
+
+    private void recycleItems(HashSet<Long> ids, boolean finishSelection) {
+        if (mRecycleBusy) {
+            return;
         }
-        if (widgets != null) {
-            for (AppWidgetAttribute widget : widgets) {
-                if (widget.widgetId != AppWidgetManager.INVALID_APPWIDGET_ID
-                        && widget.widgetType != Notes.TYPE_WIDGET_INVALIDE) {
-                    updateWidget(widget.widgetId, widget.widgetType);
-                }
+        mRecycleBusy = true;
+        new RecycleTask(this, ids, finishSelection).execute();
+    }
+
+    @Override
+    protected void onDestroy() {
+        mDestroyed = true;
+        super.onDestroy();
+    }
+
+    private static final class RecycleTask extends AsyncTask<Void, Void, RecycleBin.Result> {
+        private final WeakReference<NotesListActivity> mOwner;
+        private final Context mContext;
+        private final ContentResolver mResolver;
+        private final HashSet<Long> mIds;
+        private final boolean mFinishSelection;
+        private boolean mEffectsOk;
+
+        RecycleTask(NotesListActivity owner, HashSet<Long> ids, boolean finishSelection) {
+            mOwner = new WeakReference<NotesListActivity>(owner);
+            mContext = owner.getApplicationContext();
+            mResolver = owner.mContentResolver;
+            mIds = new HashSet<Long>(ids);
+            mFinishSelection = finishSelection;
+        }
+
+        protected RecycleBin.Result doInBackground(Void... unused) {
+            RecycleBin.Result result = RecycleBin.trash(mResolver, mIds);
+            mEffectsOk = !result.success || RecycleBinEffects.apply(mContext, result, false);
+            return result;
+        }
+
+        protected void onPostExecute(RecycleBin.Result result) {
+            NotesListActivity owner = mOwner.get();
+            if (owner == null || owner.mDestroyed || owner.isFinishing()) {
+                return;
             }
+            owner.mRecycleBusy = false;
+            if (!result.success) {
+                Toast.makeText(owner, R.string.note_delete_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!mEffectsOk) {
+                Toast.makeText(owner, R.string.recycle_effect_failed, Toast.LENGTH_SHORT).show();
+            }
+            if (mFinishSelection) {
+                owner.mModeCallBack.finishActionMode();
+            }
+            owner.startAsyncNotesListQuery();
         }
     }
 
@@ -832,11 +906,23 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         } else {
             Log.e(TAG, "Wrong state:" + mState);
         }
+        MenuItem recycle = menu.add(Menu.NONE, R.id.menu_recycle_bin, Menu.NONE,
+                R.string.recycle_title);
+        try {
+            int count = RecycleBin.count(mContentResolver);
+            recycle.setTitle(getResources().getQuantityString(R.plurals.recycle_menu_count, count, count));
+        } catch (RuntimeException error) {
+            SafeLog.error(TAG, "Count recycle bin failed", error);
+        }
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.menu_recycle_bin) {
+            startActivity(new Intent(this, RecycleBinActivity.class));
+            return true;
+        }
         switch (item.getItemId()) {
             case R.id.menu_new_folder: {
                 showCreateOrModifyFolderDialog(true);
@@ -1019,7 +1105,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     }
 
     private void startQueryDestinationFolders() {
-        String selection = NoteColumns.TYPE + "=? AND " + NoteColumns.PARENT_ID + "<>? AND " + NoteColumns.ID + "<>?";
+        String selection = NoteColumns.TYPE + "=? AND " + NoteColumns.PARENT_ID + "<>? AND " + NoteColumns.ID + "<>? AND " + RecycleBin.ACTIVE;
         selection = (mState == ListEditState.NOTE_LIST) ? selection:
             "(" + selection + ") OR (" + NoteColumns.ID + "=" + Notes.ID_ROOT_FOLDER + ")";
 

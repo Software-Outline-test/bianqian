@@ -38,6 +38,8 @@
                 android:layout_weight="1"
                 android:layout_gravity="left|center_vertical"
                 android:layout_marginRight="8dip"
+                android:singleLine="true"
+                android:ellipsize="end"
                 android:textAppearance="@style/TextAppearanceSecondaryItem" />
 
             <ImageView
@@ -55,6 +57,18 @@
                 android:layout_marginLeft="2dip"
                 android:layout_marginRight="8dip"
                 android:textAppearance="@style/TextAppearanceSecondaryItem" />
+
+            <TextView
+                android:id="@+id/note_tags"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxWidth="110dp"
+                android:layout_gravity="center_vertical"
+                android:padding="4dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:textAppearance="@style/TextAppearanceSecondaryItem"
+                android:visibility="gone" />
 
             <Button
                 android:id="@+id/more_options"
@@ -88,6 +102,32 @@
                 android:layout_height="7dip"
                 android:background="@drawable/bg_color_btn_mask" />
 
+            <EditText
+                android:id="@+id/note_title_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="0dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp"
+                android:includeFontPadding="false"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:background="@null"
+                android:hint="@string/note_title_hint"
+                android:inputType="textCapSentences"
+                android:singleLine="true"
+                android:imeOptions="actionNext"
+                android:textColor="#302A23"
+                android:textColorHint="#88745D"
+                android:textSize="24sp" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginLeft="8dp"
+                android:layout_marginRight="8dp"
+                android:background="#22665522" />
+
             <ScrollView
                 android:layout_width="fill_parent"
                 android:layout_height="0dip"
@@ -99,7 +139,8 @@
 
                 <LinearLayout
                     android:layout_width="fill_parent"
-                    android:layout_height="fill_parent">
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
                     <net.micode.notes.ui.NoteEditText
                         android:id="@+id/note_edit_view"
@@ -110,6 +151,11 @@
                         android:autoLink="all"
                         android:linksClickable="false"
                         android:minLines="12"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="12dp"
+                        android:paddingLeft="8dp"
+                        android:paddingRight="8dp"
+                        android:includeFontPadding="false"
                         android:textAppearance="@style/TextAppearancePrimaryItem"
                         android:lineSpacingMultiplier="1.2" />
 
@@ -118,7 +164,9 @@
                         android:layout_width="fill_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:layout_marginLeft="-10dip"
+                        android:paddingTop="12dp"
+                        android:paddingLeft="8dip"
+                        android:paddingRight="8dip"
                         android:visibility="gone" />
                 </LinearLayout>
             </ScrollView>

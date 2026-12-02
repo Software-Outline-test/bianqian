@@ -37,6 +37,15 @@
             android:textColor="#FFEAD1AE"
             android:textSize="@dimen/text_font_size_medium" />
 
+        <Button
+            android:id="@+id/filter_tags"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="40dp"
+            android:gravity="center_vertical"
+            android:textAllCaps="false"
+            android:text="@string/filter_all_tags" />
+
         <ListView
             android:id="@+id/notes_list"
             android:layout_width="fill_parent"
