@@ -21,3 +21,17 @@
 
 3. Regarding feature request and general discussion, please visit Micode forum,
    http://micode.net/forum.php?mod=forumdisplay&fid=38
+
+
+[本小组维护版本]
+
+当前交付分支：LSX_action。
+
+已实现标签与模板、可恢复回收站、图片转便签、置顶与排序、附件关联及实时字数统计。
+源码和资源继续使用 src、res 目录，测试位于 tests，当前整理与构建说明位于 doc。
+
+首次拉取请阅读 doc/构建与验证.md，并按说明复制 doc/build-templates 中的可移植模板。
+本机 SDK/JDK 路径、IDE 配置、缓存、数据库和调试文件不纳入版本库。
+
+代码清理范围、测试组织和剩余静态问题：doc/项目结构与核查记录.md。
+各功能的分阶段记录保留在根目录的“新增功能1”至“新增功能5”文档中。

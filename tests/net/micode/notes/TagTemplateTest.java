@@ -257,7 +257,7 @@ public class TagTemplateTest extends InstrumentationTestCase {
         helper.close();
         helper = new NotesDatabaseHelper(context);
         setField(provider, "mHelper", helper, NotesProvider.class);
-        assertEquals(7, helper.getWritableDatabase().getVersion());
+        assertEquals(9, helper.getWritableDatabase().getVersion());
         WorkingNote loaded = WorkingNote.load(context, note.getNoteId());
         assertEquals("migration original", loaded.getContent());
         assertEquals(0, loaded.getTags());
@@ -1046,7 +1046,7 @@ public class TagTemplateTest extends InstrumentationTestCase {
         }
         for (String trigger : triggers) { db.execSQL("DROP TRIGGER " + trigger); }
         db.execSQL("ALTER TABLE note RENAME TO note_title_fixture");
-        db.execSQL(sql.replace(",title TEXT NOT NULL DEFAULT ''", ""));
+        db.execSQL(sql.replace(",pinned INTEGER NOT NULL DEFAULT 0", "").replace(",title TEXT NOT NULL DEFAULT ''", ""));
         StringBuilder columns = new StringBuilder();
         try (Cursor c = db.rawQuery("PRAGMA table_info(note)", null)) {
             while (c.moveToNext()) {
@@ -1059,7 +1059,7 @@ public class TagTemplateTest extends InstrumentationTestCase {
         db.setVersion(6); helper.close();
         helper = new NotesDatabaseHelper(context);
         setField(provider, "mHelper", helper, NotesProvider.class);
-        assertEquals(7, helper.getWritableDatabase().getVersion());
+        assertEquals(9, helper.getWritableDatabase().getVersion());
         WorkingNote restored = WorkingNote.load(context, note.getNoteId());
         assertEquals("", restored.getTitle());
         assertEquals("original body", restored.getContent());

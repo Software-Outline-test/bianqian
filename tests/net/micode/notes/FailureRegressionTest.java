@@ -1,6 +1,5 @@
 package net.micode.notes;
 
-import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ContentProviderOperation;
 import android.content.ContentProviderResult;
@@ -230,11 +229,11 @@ public class FailureRegressionTest extends InstrumentationTestCase {
         assertTrue(DataUtils.batchMoveToFolder(resolver, ids(), 5));
     }
 
-    public void testEditorNewActionKeepsUnsavedNoteOnSaveFailure() throws Exception {
+    public void testEditorExplicitSaveKeepsUnsavedNoteOnSaveFailure() throws Exception {
         WorkingNote note = note("not saved");
         openEditor(note);
         provider.failBatch = true;
-        onMain(() -> invoke(activity, "createNewNote"));
+        onMain(() -> invoke(activity, "saveCheckpointOrShowError"));
         assertFalse(activity.isFinishing());
         assertTrue(note.hasUnsavedChanges());
         assertEquals("not saved", note.getContent());
@@ -270,17 +269,18 @@ public class FailureRegressionTest extends InstrumentationTestCase {
         assertEquals(1, WorkingNote.load(context, note.getNoteId()).getBgColorId());
     }
 
-    public void testEditorDeleteFailureKeepsEditableState() throws Exception {
-        WorkingNote note = note("unsaved body");
-        // A missing target exercises a real provider's zero-row delete without touching user data.
-        setField(note, "mNoteId", Long.MAX_VALUE);
-        openEditor(note);
+    public void testEditorHasAttachmentsAndNoCreateOrDeleteMenu() throws Exception {
+        openEditor(saved("body"));
         onMain(() -> {
-            assertEquals(Boolean.FALSE, invoke(activity, "deleteCurrentNote"));
-            assertFalse(activity.isFinishing());
+            android.widget.PopupMenu popup = new android.widget.PopupMenu(activity, activity.findViewById(R.id.more_options));
+            activity.onPrepareOptionsMenu(popup.getMenu());
+            assertNull(popup.getMenu().findItem(R.id.menu_new_note));
+            for (int i = 0; i < popup.getMenu().size(); i++) {
+                assertFalse(getInstrumentation().getTargetContext().getString(R.string.menu_delete)
+                        .contentEquals(popup.getMenu().getItem(i).getTitle()));
+            }
+            assertNotNull(popup.getMenu().findItem(R.id.menu_attachments));
         });
-        assertTrue(note.hasUnsavedChanges());
-        assertEquals(Boolean.FALSE, getField(note, "mIsDeleted"));
     }
 
     private WorkingNote note(String content) {

@@ -40,6 +40,7 @@ public class WorkingNote {
     // Note content
     private String mContent;
     private String mTitle = "";
+    private String mAttachments = "[]";
     // Note mode
     private int mMode;
 
@@ -61,8 +62,6 @@ public class WorkingNote {
 
     private static final String TAG = "WorkingNote";
 
-    private boolean mIsDeleted;
-
     private NoteSettingChangedListener mNoteSettingStatusListener;
 
     public static final String[] DATA_PROJECTION = new String[] {
@@ -83,7 +82,7 @@ public class WorkingNote {
             NoteColumns.WIDGET_TYPE,
             NoteColumns.MODIFIED_DATE,
             NoteColumns.TAGS,
-            NoteColumns.TITLE
+            NoteColumns.TITLE, NoteColumns.ATTACHMENTS
     };
 
     private static final int DATA_ID_COLUMN = 0;
@@ -98,6 +97,7 @@ public class WorkingNote {
 
     private static final int NOTE_TAGS_COLUMN = 6;
     private static final int NOTE_TITLE_COLUMN = 7;
+    private static final int NOTE_ATTACHMENTS_COLUMN = 8;
 
     private static final int NOTE_ALERTED_DATE_COLUMN = 1;
 
@@ -117,7 +117,6 @@ public class WorkingNote {
         mFolderId = folderId;
         mNote = new Note();
         mNoteId = 0;
-        mIsDeleted = false;
         mMode = 0;
         mWidgetType = Notes.TYPE_WIDGET_INVALIDE;
     }
@@ -127,7 +126,6 @@ public class WorkingNote {
         mContext = context;
         mNoteId = noteId;
         mFolderId = folderId;
-        mIsDeleted = false;
         mNote = new Note();
         loadNote();
     }
@@ -147,6 +145,7 @@ public class WorkingNote {
                 mModifiedDate = cursor.getLong(NOTE_MODIFIED_DATE_COLUMN);
                 mTags = cursor.getInt(NOTE_TAGS_COLUMN) & NoteTags.ALL;
                 mTitle = cursor.getString(NOTE_TITLE_COLUMN);
+                mAttachments = cursor.getString(NOTE_ATTACHMENTS_COLUMN);
             }
             cursor.close();
         } else {
@@ -240,18 +239,18 @@ public class WorkingNote {
     }
 
     public boolean isBlankNewNote() {
-        return !existInDatabase() && mTitle.trim().length() == 0
+        return !existInDatabase() && "[]".equals(mAttachments) && mTitle.trim().length() == 0
                 && (mContent == null || mContent.trim().length() == 0);
     }
 
     /** Include setting changes as well as text, and never discard failed writes. */
     public boolean hasUnsavedChanges() {
-        return !mIsDeleted && !isBlankNewNote()
+        return !isBlankNewNote()
                 && (!existInDatabase() || mNote.isLocalModified());
     }
 
     private boolean isWorthSaving() {
-        if (mIsDeleted || isBlankNewNote()
+        if (isBlankNewNote()
                 || (existInDatabase() && !mNote.isLocalModified())) {
             return false;
         } else {
@@ -270,14 +269,6 @@ public class WorkingNote {
         }
         if (mNoteSettingStatusListener != null) {
             mNoteSettingStatusListener.onClockAlertChanged(date, set);
-        }
-    }
-
-    public void markDeleted(boolean mark) {
-        mIsDeleted = mark;
-        if (mWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
-                && mWidgetType != Notes.TYPE_WIDGET_INVALIDE && mNoteSettingStatusListener != null) {
-                mNoteSettingStatusListener.onWidgetChanged();
         }
     }
 
@@ -330,6 +321,16 @@ public class WorkingNote {
 
     public boolean hasClockAlert() {
         return (mAlertDate > 0 ? true : false);
+    }
+
+    public String getAttachments() { return mAttachments; }
+
+    public void setAttachments(String json) {
+        String value = NoteAttachments.encode(NoteAttachments.decode(json));
+        if (!TextUtils.equals(mAttachments, value)) {
+            mAttachments = value;
+            mNote.setNoteValue(NoteColumns.ATTACHMENTS, value);
+        }
     }
 
     public String getTitle() {

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:parentTag="android.widget.FrameLayout">
+    <ImageView android:id="@+id/ocr_background" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:src="@drawable/bg_ocr_note" android:scaleType="matrix"
+        android:importantForAccessibility="no" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="16dp">
+        <ImageButton android:id="@+id/ocr_back" android:layout_width="48dp" android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless" android:padding="12dp"
+            android:src="@drawable/ic_ocr_back" android:scaleType="fitCenter"
+            android:contentDescription="@string/recycle_back" />
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:layout_marginStart="4dp" android:text="@string/ocr_title" android:textSize="22sp"
+            android:textColor="#513426" />
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:fillViewport="true" android:clipToPadding="false">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:paddingTop="4dp" android:paddingBottom="16dp">
+            <LinearLayout android:id="@+id/ocr_image_placeholder" android:layout_width="match_parent"
+                android:layout_height="150dp" android:orientation="vertical" android:gravity="center"
+                android:background="@drawable/ocr_preview_background">
+                <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                    android:src="@drawable/ic_ocr_empty_image" android:layout_marginBottom="10dp"
+                    android:importantForAccessibility="no" android:contentDescription="@null" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="@string/ocr_image_placeholder" android:textSize="16sp" android:textColor="#8A7051" />
+            </LinearLayout>
+            <ImageView android:id="@+id/ocr_preview" android:layout_width="match_parent"
+                android:layout_height="180dp" android:scaleType="fitCenter" android:visibility="gone"
+                android:background="@drawable/ocr_preview_background" android:padding="10dp"
+                android:contentDescription="@string/ocr_image_description" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp">
+                <Button style="@style/OcrActionButton" android:id="@+id/ocr_choose" android:layout_width="0dp"
+                    android:layout_weight="1" android:layout_height="48dp" android:layout_marginEnd="6dp"
+                    android:drawableStart="@drawable/ic_ocr_pick_image" android:text="@string/ocr_choose" />
+                <Button style="@style/OcrActionButton" android:id="@+id/ocr_recognize" android:layout_width="0dp"
+                    android:layout_weight="1" android:layout_height="48dp" android:layout_marginStart="6dp"
+                    android:drawableStart="@drawable/ic_ocr_scan_text" android:text="@string/ocr_recognize" android:enabled="false" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:paddingTop="8dp" android:paddingBottom="10dp">
+                <ProgressBar android:id="@+id/ocr_progress" android:layout_width="24dp"
+                    android:layout_height="24dp" android:indeterminateTint="#755039" android:visibility="gone" />
+                <TextView android:id="@+id/ocr_status" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:padding="4dp" android:textSize="14sp"
+                    android:textColor="#7D644C" android:accessibilityLiveRegion="polite" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:background="@drawable/ocr_paper_panel" android:orientation="vertical"
+                android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="4dp"
+                android:paddingBottom="4dp">
+            <EditText android:id="@+id/ocr_title" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="48dp"
+                android:paddingTop="12dp" android:paddingBottom="12dp" android:paddingStart="0dp"
+                android:paddingEnd="0dp" android:includeFontPadding="false"
+                android:singleLine="true" android:inputType="textCapSentences" android:imeOptions="actionNext"
+                android:background="@null" android:hint="@string/ocr_note_title_hint" android:saveEnabled="false"
+                android:textSize="20sp" android:textColor="#513426" android:textColorHint="#A18A5F" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#66B49560" />
+            <EditText android:id="@+id/ocr_text" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minLines="8" android:gravity="top"
+                android:paddingTop="12dp" android:paddingBottom="12dp" android:paddingStart="0dp"
+                android:paddingEnd="0dp" android:includeFontPadding="false" android:background="@null"
+                android:inputType="textMultiLine|textCapSentences"
+                android:saveEnabled="false" android:hint="@string/ocr_review_hint" android:textSize="17sp"
+                android:textColor="#513426" android:textColorHint="#A18A5F" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@drawable/ocr_footer_background" android:paddingStart="16dp"
+        android:paddingEnd="16dp" android:paddingTop="14dp" android:paddingBottom="18dp">
+        <Button style="@style/OcrPrimaryButton" android:id="@+id/ocr_create" android:layout_width="match_parent"
+            android:layout_height="52dp" android:drawableStart="@drawable/ic_ocr_create_note"
+            android:text="@string/ocr_create" android:enabled="false" />
+    </FrameLayout>
+    </LinearLayout>
+</merge>

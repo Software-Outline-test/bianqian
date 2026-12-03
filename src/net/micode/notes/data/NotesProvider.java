@@ -30,7 +30,6 @@ import android.content.UriMatcher;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
-import android.os.RemoteException;
 import android.text.TextUtils;
 import android.util.Log;
 import net.micode.notes.tool.SafeLog;

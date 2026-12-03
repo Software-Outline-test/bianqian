@@ -1,0 +1,6 @@
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.nonFinalResIds=false
+# Preserve final resource IDs for the original Java switch statements on AGP 9.
+android.enableAppCompileTimeRClass=false
+
+android.useAndroidX=true

@@ -31,7 +31,7 @@ import net.micode.notes.data.Notes.NoteColumns;
 public class NotesDatabaseHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "note.db";
 
-    private static final int DB_VERSION = 7;
+    private static final int DB_VERSION = 9;
 
     public interface TABLE {
         public static final String NOTE = "note";
@@ -66,7 +66,9 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
             NoteColumns.RECYCLED_DATE + " INTEGER NOT NULL DEFAULT 0," +
             NoteColumns.RECYCLE_PARENT_ID + " INTEGER NOT NULL DEFAULT 0," +
             NoteColumns.RECYCLE_GROUP + " TEXT NOT NULL DEFAULT ''," +
-            NoteColumns.TITLE + " TEXT NOT NULL DEFAULT ''" +
+            NoteColumns.TITLE + " TEXT NOT NULL DEFAULT ''," +
+            NoteColumns.PINNED + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.ATTACHMENTS + " TEXT NOT NULL DEFAULT '[]'" +
         ")";
 
     private static final String CREATE_DATA_TABLE_SQL =
@@ -344,6 +346,12 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
                     break;
                 case 6:
                     ensureColumn(db, TABLE.NOTE, NoteColumns.TITLE, "TEXT NOT NULL DEFAULT ''");
+                    break;
+                case 7:
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.PINNED, "INTEGER NOT NULL DEFAULT 0");
+                    break;
+                case 8:
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.ATTACHMENTS, "TEXT NOT NULL DEFAULT '[]'");
                     break;
                 default:
                     throw new IllegalStateException("Unsupported notes database version " + version);

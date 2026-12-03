@@ -33,6 +33,7 @@ import net.micode.notes.tool.ResourceParser.NoteItemBgResources;
 
 public class NotesListItem extends LinearLayout {
     private ImageView mAlert;
+    private ImageView mPin;
     private TextView mTitle;
     private TextView mTags;
     private TextView mTime;
@@ -44,6 +45,7 @@ public class NotesListItem extends LinearLayout {
         super(context);
         inflate(context, R.layout.note_item, this);
         mAlert = (ImageView) findViewById(R.id.iv_alert_icon);
+        mPin = (ImageView) findViewById(R.id.iv_pinned);
         mTitle = (TextView) findViewById(R.id.tv_title);
         mTags = (TextView) findViewById(R.id.tv_note_tags);
         mTime = (TextView) findViewById(R.id.tv_time);
@@ -60,6 +62,7 @@ public class NotesListItem extends LinearLayout {
         }
 
         mItemData = data;
+        mPin.setVisibility(data.isPinned() ? View.VISIBLE : View.GONE);
         if (data.getId() == Notes.ID_CALL_RECORD_FOLDER) {
             mCallName.setVisibility(View.GONE);
             mAlert.setVisibility(View.VISIBLE);

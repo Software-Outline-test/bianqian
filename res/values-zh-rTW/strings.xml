@@ -26,8 +26,6 @@
     <string name="widget_under_visit_mode">訪客模式下，便籤內容不可見</string>
     <string name="notelist_string_info">...</string>
     <string name="notelist_menu_new">新建便簽</string>
-    <string name="delete_remind_time_message">成功刪除提醒</string>
-    <string name="set_remind_time_message">創建提醒</string>
     <string name="note_alert_expired">已過期</string>
     <string name="format_date_ymd">yyyyMMdd</string>
     <string name="format_datetime_mdhm">MM月dd日 kk:mm</string>
@@ -58,9 +56,7 @@
     <string name="menu_font_super">超大</string>
     <string name="menu_list_mode">進入清單模式</string>
     <string name="menu_normal_mode">退出清單模式</string>
-    <string name="menu_folder_view">查看文件夾</string>
     <string name="menu_folder_delete">刪除文件夾</string>
-    <string name="menu_folder_change_name">修改文件夾名稱</string>
     <string name="folder_exist">文件夾 %1$s 已存在，請重新命名</string>
     <string name="menu_share">分享</string>
     <string name="menu_send_to_desktop">發送到桌面</string>
@@ -68,7 +64,6 @@
     <string name="menu_remove_remind">刪除提醒</string>
     <string name="menu_title_select_folder">選擇文件夾</string>
     <string name="menu_move_parent_folder">上一級文件夾</string>
-    <string name="info_note_enter_desktop">已添加到桌面</string>
     <string name="info_shortcut_requested">已向桌面傳送新增請求</string>
     <string name="error_shortcut_unsupported">目前桌面無法自動固定便籤捷徑</string>
     <string name="error_shortcut_failed">無法請求新增桌面捷徑</string>
@@ -76,9 +71,7 @@
     <string name="shortcut_manual_alternative">已將這條便籤加入應用程式捷徑。請長按「便籤」應用程式圖示，將這條便籤拖到桌面。如果桌面沒有顯示捷徑，也可以長按桌面空白處新增「便籤」小工具。</string>
     <string name="alert_title_delete">刪除</string>
     <string name="alert_message_delete_notes">将所选的 %d 条便签移至回收站？</string>
-    <string name="alert_message_delete_note">将此便签移至回收站？之后可以恢复。</string>
     <string name="alert_message_delete_folder">将此文件夹及其中的便签移至回收站？之后可以恢复。</string>
-    <string name="error_sdcard_unmounted">SD卡被佔用，不能操作</string>
     <string name="error_sdcard_export">導出至所選檔案時發生錯誤</string>
     <string name="exported_to_selected_file">便籤已導出至所選檔案。</string>
     <string name="error_note_not_exist">要查看的便籤不存在</string>
@@ -86,7 +79,6 @@
     <string name="error_note_empty_for_send_to_desktop">不能將空便籤發送到桌面</string>
     <string name="success_sdcard_export">導出成功</string>
     <string name="failed_sdcard_export">導出失敗</string>
-    <string name="format_exported_file_location">已將文本文件(%1$s)導出至SD(%2$s)目錄</string>
     <!-- Sync -->
     <string name="ticker_syncing">同步便簽...</string>
     <string name="ticker_success">同步成功</string>
@@ -118,7 +110,6 @@
     <string name="preferences_toast_success_set_accout">同步帳號已設置為%1$s</string>
     <string name="preferences_bg_random_appear_title">新建便籤背景顏色隨機</string>
 
-    <string name="button_delete">刪除</string>
     <string name="call_record_folder_name">通話便籤</string>
     <string name="hint_foler_name">請輸入名稱</string>
 
@@ -127,12 +118,8 @@
     <string name="search_no_results">找不到符合的便籤</string>
     <string name="search_failed">搜尋失敗</string>
     <string name="search_setting_description">便籤中的文字</string>
-    <string name="search">便籤</string>
     <string name="datetime_dialog_ok">設置</string>
     <string name="datetime_dialog_cancel">取消</string>
-    <plurals name="search_results_title">
-        <item quantity="other"><xliff:g id="NUMBER">%1$s</xliff:g> 條符合”<xliff:g id="SEARCH">%2$s</xliff:g>“的搜尋結果</item>
-    </plurals>
 
     <string name="more_options">更多選項</string>
     <string name="note_discard_and_exit">直接退出</string>

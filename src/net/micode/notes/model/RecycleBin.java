@@ -202,6 +202,8 @@ public final class RecycleBin {
                     values.put(NoteColumns.SNIPPET, "");
                     values.put(NoteColumns.TITLE, "");
                     values.put(NoteColumns.TAGS, 0);
+                    values.put(NoteColumns.PINNED, 0);
+                    values.put(NoteColumns.ATTACHMENTS, "[]");
                     values.put(NoteColumns.ALERTED_DATE, 0);
                     values.put(NoteColumns.WIDGET_ID, 0);
                     values.put(NoteColumns.WIDGET_TYPE, Notes.TYPE_WIDGET_INVALIDE);

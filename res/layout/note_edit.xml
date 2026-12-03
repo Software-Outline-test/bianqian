@@ -176,6 +176,18 @@
                 android:layout_height="7dip"
                 android:background="@drawable/bg_color_btn_mask" />
 
+            <TextView
+                android:id="@+id/note_word_count"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="right"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:textColor="#777777"
+                android:textSize="12sp" />
+
             <LinearLayout
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"

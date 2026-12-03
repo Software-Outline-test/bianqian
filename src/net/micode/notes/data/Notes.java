@@ -43,6 +43,8 @@ public class Notes {
     public static final String INTENT_EXTRA_WIDGET_TYPE = "net.micode.notes.widget_type";
     public static final String INTENT_EXTRA_FOLDER_ID = "net.micode.notes.folder_id";
     public static final String INTENT_EXTRA_TAGS = "net.micode.notes.tags";
+    public static final String INTENT_EXTRA_OCR_TEXT = "net.micode.notes.ocr_text";
+    public static final String INTENT_EXTRA_OCR_TITLE = "net.micode.notes.ocr_title";
     public static final String INTENT_EXTRA_CALL_DATE = "net.micode.notes.call_date";
 
     public static final int TYPE_WIDGET_INVALIDE      = -1;
@@ -172,6 +174,8 @@ public class Notes {
         /** Local multi-label classification; bit assignments are defined by NoteTags. */
         public static final String TAGS = "tags";
         public static final String TITLE = "title";
+        public static final String PINNED = "pinned";
+        public static final String ATTACHMENTS = "attachments";
         public static final String RECYCLED_DATE = "recycled_date";
         public static final String RECYCLE_PARENT_ID = "recycle_parent_id";
         public static final String RECYCLE_GROUP = "recycle_group";

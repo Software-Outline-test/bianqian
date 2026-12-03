@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_pin_note">置頂</string>
+    <string name="menu_unpin_note">取消置頂</string>
+    <string name="note_pinned">已置頂</string>
+    <string name="menu_rename_folder">重新命名</string>
+    <string name="menu_sort_notes">排序方式</string>
+    <string name="pin_state_failed">置頂狀態修改失敗，內容可能已變更，請重試。</string>
+    <string name="folder_save_failed">資料夾名稱儲存失敗，請檢查名稱後重試。</string>
+    <string name="sort_preference_failed">排序方式儲存失敗，請重試。</string>
+    <string name="note_list_load_failed">清單重新整理失敗，已儲存內容不受影響，請重試。</string>
+    <string-array name="note_sort_modes">
+        <item>修改時間：從新到舊</item>
+        <item>建立時間：從新到舊</item>
+        <item>標題：升冪</item>
+        <item>標題：降冪</item>
+    </string-array>
+</resources>

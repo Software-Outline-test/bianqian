@@ -24,7 +24,6 @@ import android.app.SearchManager;
 import android.appwidget.AppWidgetManager;
 import android.content.ContentUris;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ShortcutInfo;
@@ -62,14 +61,14 @@ import android.widget.Toast;
 
 import net.micode.notes.R;
 import net.micode.notes.data.Notes;
-import net.micode.notes.model.RecycleBin;
 import net.micode.notes.data.Notes.TextNote;
 import net.micode.notes.model.WorkingNote;
 import net.micode.notes.model.NoteTags;
 import net.micode.notes.model.NoteTemplate;
 import net.micode.notes.model.NoteEditSession;
+import net.micode.notes.model.NoteAttachments;
+import net.micode.notes.tool.NoteWordCount;
 import net.micode.notes.tool.SafeLog;
-import net.micode.notes.tool.RecycleBinEffects;
 import net.micode.notes.model.WorkingNote.NoteSettingChangedListener;
 import net.micode.notes.tool.DataUtils;
 import net.micode.notes.tool.ResourceParser;
@@ -80,7 +79,6 @@ import net.micode.notes.widget.NoteWidgetProvider_2x;
 import net.micode.notes.widget.NoteWidgetProvider_4x;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Collections;
 import java.util.Map;
 import java.util.List;
@@ -188,6 +186,34 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         }
     }
 
+    private static final int REQUEST_ATTACHMENT = 740;
+    private AttachmentImportFragment mAttachmentImport;
+    private final TextWatcher mCountWatcher = new TextWatcher() {
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+        public void onTextChanged(CharSequence s, int start, int before, int count) { scheduleWordCount(); }
+        public void afterTextChanged(Editable s) { }
+    };
+    private void scheduleWordCount() {
+        View count = findViewById(R.id.note_word_count);
+        if (count != null) { count.removeCallbacks(mUpdateWordCount); count.post(mUpdateWordCount); }
+    }
+    private final Runnable mUpdateWordCount = () -> {
+        if (mTitleEditor == null || mNoteEditor == null || mWorkingNote == null) { return; }
+        int count = NoteWordCount.count(mTitleEditor.getText());
+        if (mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST) {
+            for (int i = 0; i < mEditTextList.getChildCount(); i++) {
+                EditText row = (EditText) mEditTextList.getChildAt(i).findViewById(R.id.et_edit_text);
+                count += NoteWordCount.count(row.getText());
+            }
+        } else { count += NoteWordCount.count(mNoteEditor.getText()); }
+        TextView label = (TextView) findViewById(R.id.note_word_count);
+        int attachments = NoteAttachments.decode(mWorkingNote.getAttachments()).size();
+        String attachmentLabel = attachments == 0 ? ""
+                : getString(R.string.note_attachment_count, attachments) + "    ";
+        label.setText(attachmentLabel + getString(R.string.note_word_count, count));
+        label.setContentDescription(attachmentLabel + getString(R.string.note_word_count_description, count));
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -208,6 +234,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             mWorkingNote.setOnSettingStatusChangedListener(null);
             mWorkingNote.setWorkingText(savedInstanceState.getString(STATE_DRAFT));
             mWorkingNote.setTitle(savedInstanceState.getString("draft_title", mWorkingNote.getTitle()));
+            mWorkingNote.setAttachments(savedInstanceState.getString("draft_attachments", mWorkingNote.getAttachments()));
             mWorkingNote.setTags(savedInstanceState.getInt(STATE_TAGS));
             mWorkingNote.setCheckListMode(savedInstanceState.getInt(STATE_MODE));
             mWorkingNote.setBgColorId(savedInstanceState.getInt("draft_background"));
@@ -219,7 +246,16 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         if (savedInstanceState != null && savedInstanceState.containsKey(STATE_EDIT_SESSION)) {
             mEditSession = NoteEditSession.fromBundle(savedInstanceState.getBundle(STATE_EDIT_SESSION));
         }
+        mAttachmentImport = (AttachmentImportFragment) getFragmentManager().findFragmentByTag("attachments");
+        if (mAttachmentImport == null) {
+            mAttachmentImport = new AttachmentImportFragment();
+            getFragmentManager().beginTransaction().add(mAttachmentImport, "attachments").commit();
+            getFragmentManager().executePendingTransactions();
+        }
         initResources();
+        mTitleEditor.addTextChangedListener(mCountWatcher);
+        mNoteEditor.addTextChangedListener(mCountWatcher);
+        scheduleWordCount();
         mNewNoteTagPromptOpen = savedInstanceState != null
                 && savedInstanceState.getBoolean(STATE_NEW_NOTE_PROMPT);
         if (mNewNoteTagPromptOpen || (savedInstanceState == null
@@ -328,6 +364,20 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             showToast(R.string.note_checkpoint_failed);
             return false;
         }
+        if (!mWorkingNote.existInDatabase() && Intent.ACTION_INSERT_OR_EDIT.equals(intent.getAction())
+                && intent.hasExtra(Notes.INTENT_EXTRA_OCR_TEXT)) {
+            String imported = intent.getStringExtra(Notes.INTENT_EXTRA_OCR_TEXT);
+            String title = intent.getStringExtra(Notes.INTENT_EXTRA_OCR_TITLE);
+            if (imported == null || imported.trim().length() == 0
+                    || imported.length() > net.micode.notes.ocr.OcrDraft.MAX_TEXT_LENGTH
+                    || (title != null && title.length() > net.micode.notes.ocr.OcrDraft.MAX_TITLE_LENGTH)) {
+                showToast(R.string.ocr_text_too_long);
+                return false;
+            }
+            // Capture the empty-note checkpoint first: discarding an imported draft creates no note.
+            mWorkingNote.setWorkingText(imported);
+            mWorkingNote.setTitle(title == null ? "" : title);
+        }
         mDiscardedOnExit = false;
         mWorkingNote.setOnSettingStatusChangedListener(this);
         return true;
@@ -338,6 +388,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         super.onResume();
         if (!isFinishing() && mNoteEditor != null) {
             initNoteScreen();
+            consumeAttachmentResult();
         }
     }
 
@@ -369,6 +420,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         showAlertHeader();
         updateTitleTextSize();
         updateTagsView();
+        scheduleWordCount();
     }
 
     private void showAlertHeader() {
@@ -391,6 +443,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (mAttachmentImport != null) { mAttachmentImport.invalidate(); }
         if (mFeatureDialog != null) {
             mFeatureDialog.dismiss();
         }
@@ -423,6 +476,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         outState.putLong(Intent.EXTRA_UID, mWorkingNote.getNoteId());
         outState.putString(STATE_DRAFT, mWorkingNote.getContent());
         outState.putString("draft_title", mWorkingNote.getTitle());
+        outState.putString("draft_attachments", mWorkingNote.getAttachments());
         outState.putInt(STATE_TAGS, mWorkingNote.getTags());
         outState.putInt(STATE_MODE, mWorkingNote.getCheckListMode());
         outState.putInt("draft_background", mWorkingNote.getBgColorId());
@@ -581,6 +635,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     }
 
     private void requestExit() {
+        if (mAttachmentImport != null && mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return; }
         getWorkingText();
         if (!mEditSession.hasChanges(mWorkingNote)) {
             finish();
@@ -600,6 +655,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
     /** Only an explicit save advances the state restored by "Exit without saving". */
     private boolean saveCheckpointOrShowError() {
+        if (mAttachmentImport != null && mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return false; }
         if (!saveNoteOrShowError()) {
             return false;
         }
@@ -614,6 +670,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     }
 
     private void discardAndExit() {
+        if (mAttachmentImport != null && mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return; }
         if (!mWorkingNote.discardChanges(mEditSession)) {
             showToast(R.string.note_discard_failed);
             return;
@@ -713,6 +770,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.menu_attachments) { showAttachments(); return true; }
         if (item.getItemId() == R.id.menu_note_tags) {
             showTagChooser(false);
             return true;
@@ -722,25 +780,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             return true;
         }
         switch (item.getItemId()) {
-            case R.id.menu_new_note:
-                createNewNote();
-                break;
-            case R.id.menu_delete:
-                AlertDialog.Builder builder = new AlertDialog.Builder(this);
-                builder.setTitle(getString(R.string.alert_title_delete));
-                builder.setIcon(android.R.drawable.ic_dialog_alert);
-                builder.setMessage(getString(R.string.alert_message_delete_note));
-                builder.setPositiveButton(android.R.string.ok,
-                        new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface dialog, int which) {
-                                if (deleteCurrentNote()) {
-                                    finish();
-                                }
-                            }
-                        });
-                builder.setNegativeButton(android.R.string.cancel, null);
-                builder.show();
-                break;
             case R.id.menu_font_size:
                 mFontSizeSelector.setVisibility(View.VISIBLE);
                 findViewById(sFontSelectorSelectionMap.get(mFontSizeId)).setVisibility(View.VISIBLE);
@@ -766,6 +805,95 @@ public class NoteEditActivity extends Activity implements OnClickListener,
                 break;
         }
         return true;
+    }
+
+    private void showAttachments() {
+        if (mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return; }
+        java.util.ArrayList<NoteAttachments.Entry> entries =
+                NoteAttachments.decode(mWorkingNote.getAttachments());
+        String[] names = new String[entries.size() + 1];
+        names[0] = getString(R.string.attachment_add);
+        for (int i = 0; i < entries.size(); i++) { names[i + 1] = entries.get(i).name; }
+        mFeatureDialog = new AlertDialog.Builder(this).setTitle(R.string.menu_attachments)
+                .setItems(names, (dialog, which) -> {
+                    if (which == 0) {
+                        if (entries.size() >= NoteAttachments.MAX_COUNT) {
+                            showToast(R.string.attachment_limit); return;
+                        }
+                        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        try { startActivityForResult(pick, REQUEST_ATTACHMENT); }
+                        catch (RuntimeException error) { showToast(R.string.attachment_failed); }
+                    } else { showAttachmentActions(entries.get(which - 1)); }
+                }).setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.menu_attachments, (dialog, which) ->
+                        new AlertDialog.Builder(this).setMessage(R.string.attachment_help)
+                                .setPositiveButton(android.R.string.ok, null).show()).show();
+    }
+
+    private void showAttachmentActions(NoteAttachments.Entry entry) {
+        mFeatureDialog = new AlertDialog.Builder(this).setTitle(entry.name)
+                .setItems(new String[] {getString(R.string.attachment_open), getString(R.string.attachment_remove)},
+                        (dialog, which) -> {
+                    if (which == 0) {
+                        Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(entry.uri, entry.mime)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        view.setClipData(android.content.ClipData.newRawUri("attachment", entry.uri));
+                        openAttachment(view);
+                    } else {
+                        mFeatureDialog = new AlertDialog.Builder(this).setMessage(R.string.attachment_remove_confirm)
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                                    java.util.ArrayList<NoteAttachments.Entry> values =
+                                            NoteAttachments.decode(mWorkingNote.getAttachments());
+                                    for (int i = values.size() - 1; i >= 0; i--) {
+                                        if (values.get(i).uri.equals(entry.uri)) { values.remove(i); }
+                                    }
+                                    mWorkingNote.setAttachments(NoteAttachments.encode(values));
+                                    scheduleWordCount();
+                                }).show();
+                    }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == REQUEST_ATTACHMENT && result == RESULT_OK && data != null && data.getData() != null) {
+            if (!"content".equals(data.getData().getScheme())) { showToast(R.string.attachment_failed); return; }
+            mAttachmentImport.load(data.getData());
+        }
+    }
+
+    private void openAttachment(Intent view) {
+        java.util.ArrayList<Intent> choices = new java.util.ArrayList<>();
+        for (ResolveInfo match : getPackageManager().queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY)) {
+            if (match.activityInfo.exported && !getPackageName().equals(match.activityInfo.packageName)) {
+                choices.add(new Intent(view).setClassName(match.activityInfo.packageName, match.activityInfo.name));
+            }
+        }
+        if (choices.isEmpty()) { showToast(R.string.attachment_no_viewer); return; }
+        Intent chooser = Intent.createChooser(choices.remove(0), getString(R.string.attachment_open));
+        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, choices.toArray(new Intent[0]));
+        try { startActivity(chooser); }
+        catch (RuntimeException error) { showToast(R.string.attachment_no_viewer); }
+    }
+
+    public void consumeAttachmentResult() {
+        if (mAttachmentImport == null || isFinishing() || mWorkingNote == null) { return; }
+        NoteAttachments.Entry entry = mAttachmentImport.takeResult();
+        if (mAttachmentImport.takeFailure()) { showToast(R.string.attachment_failed); }
+        if (entry == null) { return; }
+        java.util.ArrayList<NoteAttachments.Entry> values =
+                NoteAttachments.decode(mWorkingNote.getAttachments());
+        for (NoteAttachments.Entry old : values) {
+            if (old.uri.equals(entry.uri)) { showToast(R.string.attachment_duplicate); return; }
+        }
+        if (values.size() >= NoteAttachments.MAX_COUNT) { showToast(R.string.attachment_limit); return; }
+        values.add(entry);
+        mWorkingNote.setAttachments(NoteAttachments.encode(values));
+        scheduleWordCount();
+        showAttachments();
     }
 
     private void updateTagsView() {
@@ -896,6 +1024,8 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
     @Override
     protected void onDestroy() {
+        View counter = findViewById(R.id.note_word_count);
+        if (counter != null) { counter.removeCallbacks(mUpdateWordCount); }
         if (mFeatureDialog != null) {
             mFeatureDialog.dismiss();
         }
@@ -921,45 +1051,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         intent.putExtra(Intent.EXTRA_TEXT, info);
         intent.setType("text/plain");
         context.startActivity(intent);
-    }
-
-    private void createNewNote() {
-        // Firstly, save current editing notes
-        if (!saveNoteOrShowError()) {
-            return;
-        }
-
-        // For safety, start a new NoteEditActivity
-        finish();
-        Intent intent = new Intent(this, NoteEditActivity.class);
-        intent.setAction(Intent.ACTION_INSERT_OR_EDIT);
-        intent.putExtra(Notes.INTENT_EXTRA_FOLDER_ID, mWorkingNote.getFolderId());
-        intent.putExtra(Notes.INTENT_EXTRA_TAGS, mWorkingNote.getTags());
-        startActivity(intent);
-    }
-
-    private boolean deleteCurrentNote() {
-        if (mWorkingNote.existInDatabase()) {
-            if (!saveNoteOrShowError()) {
-                return false;
-            }
-            HashSet<Long> ids = new HashSet<Long>();
-            ids.add(mWorkingNote.getNoteId());
-            RecycleBin.Result result = RecycleBin.trash(getContentResolver(), ids);
-            if (!result.success) {
-                showToast(R.string.note_delete_failed);
-                return false;
-            }
-            if (!RecycleBinEffects.apply(this, result, false)) {
-                showToast(R.string.recycle_effect_failed);
-            }
-        }
-        mWorkingNote.markDeleted(true);
-        return true;
-    }
-
-    private boolean isSyncMode() {
-        return NotesPreferenceActivity.getSyncAccountName(this).trim().length() > 0;
     }
 
     public void onClockAlertChanged(long date, boolean set) {
@@ -1112,6 +1203,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             item = item.substring(TAG_UNCHECKED.length(), item.length()).trim();
         }
 
+        edit.addTextChangedListener(mCountWatcher);
         edit.setOnTextViewChangeListener(this);
         edit.setIndex(index);
         edit.setText(getHighlightQueryResult(item, mUserQuery));
@@ -1131,6 +1223,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     }
 
     public void onTextChange(int index, boolean hasText) {
+        scheduleWordCount();
         if (index >= mEditTextList.getChildCount()) {
             Log.e(TAG, "Wrong index, should not happen");
             return;

@@ -20,7 +20,7 @@
     android:versionCode="1"
     android:versionName="0.1" >
 
-    <uses-sdk android:minSdkVersion="14" />
+    <uses-sdk android:minSdkVersion="23" />
 
     <permission
         android:name="net.micode.notes.permission.SYNC_STATUS"
@@ -92,6 +92,10 @@
 
         <activity android:name=".ui.RecycleBinActivity"
             android:exported="false" android:theme="@style/RecycleBinTheme" />
+
+        <activity android:name=".ui.OcrImportActivity" android:exported="false"
+            android:theme="@style/RecycleBinTheme"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
 
         <provider
             android:name="net.micode.notes.data.NotesProvider"

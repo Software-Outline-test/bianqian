@@ -30,7 +30,7 @@ public final class NoteEditSession {
     private static final String[] EDITABLE_COLUMNS = {
         NoteColumns.PARENT_ID, NoteColumns.ALERTED_DATE, NoteColumns.BG_COLOR_ID,
         NoteColumns.WIDGET_ID, NoteColumns.WIDGET_TYPE, NoteColumns.TAGS,
-        NoteColumns.MODIFIED_DATE, NoteColumns.SNIPPET, NoteColumns.TITLE
+        NoteColumns.MODIFIED_DATE, NoteColumns.SNIPPET, NoteColumns.TITLE, NoteColumns.ATTACHMENTS
     };
 
     private final long mNoteId;
@@ -99,7 +99,8 @@ public final class NoteEditSession {
         if (mNoteId == 0) {
             return note.existInDatabase() || !note.isBlankNewNote();
         }
-        return note.getNoteId() != mNoteId
+        return !TextUtils.equals(mNoteRow.getAsString(NoteColumns.ATTACHMENTS), note.getAttachments())
+                || note.getNoteId() != mNoteId
                 || !TextUtils.equals(mNoteRow.getAsString(NoteColumns.TITLE), note.getTitle())
                 || !TextUtils.equals(savedText(), note.getContent())
                 || savedMode() != note.getCheckListMode()

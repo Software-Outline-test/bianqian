@@ -46,7 +46,7 @@
             android:textAllCaps="false"
             android:text="@string/filter_all_tags" />
 
-        <ListView
+        <net.micode.notes.ui.NotesListView
             android:id="@+id/notes_list"
             android:layout_width="fill_parent"
             android:layout_height="0dip"

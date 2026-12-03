@@ -1,0 +1,15 @@
+// Shared feature dependencies without machine-specific SDK/JDK paths.
+// Integration: enable android.useAndroidX=true in gradle.properties, then add
+// apply from: rootProject.file('ocr.gradle') to the Android application module.
+// Dependency repositories must include google() and mavenCentral().
+android {
+    defaultConfig {
+        minSdk 23
+    }
+}
+
+dependencies {
+    // Bundled Chinese model: recognition does not require a model download or API key.
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+    implementation 'androidx.exifinterface:exifinterface:1.3.7'
+}

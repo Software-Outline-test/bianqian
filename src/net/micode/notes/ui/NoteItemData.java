@@ -43,6 +43,7 @@ public class NoteItemData {
         NoteColumns.WIDGET_TYPE,
         NoteColumns.TAGS,
         NoteColumns.TITLE,
+        NoteColumns.PINNED,
     };
 
     private static final int ID_COLUMN                    = 0;
@@ -60,6 +61,7 @@ public class NoteItemData {
 
     private static final int TAGS_COLUMN                  = 12;
     private static final int TITLE_COLUMN                 = 13;
+    private static final int PINNED_COLUMN                = 14;
 
     private long mId;
     private long mAlertDate;
@@ -74,6 +76,7 @@ public class NoteItemData {
     private int mWidgetId;
     private int mWidgetType;
     private int mTags;
+    private boolean mPinned;
     private String mName;
     private String mPhoneNumber;
 
@@ -101,6 +104,7 @@ public class NoteItemData {
         mWidgetId = cursor.getInt(WIDGET_ID_COLUMN);
         mWidgetType = cursor.getInt(WIDGET_TYPE_COLUMN);
         mTags = cursor.getInt(TAGS_COLUMN);
+        mPinned = cursor.getInt(PINNED_COLUMN) != 0;
 
         mPhoneNumber = "";
         if (mParentId == Notes.ID_CALL_RECORD_FOLDER) {
@@ -120,33 +124,24 @@ public class NoteItemData {
     }
 
     private void checkPostion(Cursor cursor) {
-        mIsLastItem = cursor.isLast() ? true : false;
-        mIsFirstItem = cursor.isFirst() ? true : false;
-        mIsOnlyOneItem = (cursor.getCount() == 1);
-        mIsMultiNotesFollowingFolder = false;
-        mIsOneNoteFollowingFolder = false;
-
-        if (mType == Notes.TYPE_NOTE && !mIsFirstItem) {
-            int position = cursor.getPosition();
-            if (cursor.moveToPrevious()) {
-                if (cursor.getInt(TYPE_COLUMN) == Notes.TYPE_FOLDER
-                        || cursor.getInt(TYPE_COLUMN) == Notes.TYPE_SYSTEM) {
-                    if (cursor.getCount() > (position + 1)) {
-                        mIsMultiNotesFollowingFolder = true;
-                    } else {
-                        mIsOneNoteFollowingFolder = true;
-                    }
-                }
-                if (!cursor.moveToNext()) {
-                    throw new IllegalStateException("cursor move to previous but can't move back");
-                }
-            }
-        }
+        int position = cursor.getPosition();
+        boolean previousNote = position > 0 && cursor.moveToPosition(position - 1)
+                && cursor.getInt(TYPE_COLUMN) == Notes.TYPE_NOTE;
+        boolean nextNote = position + 1 < cursor.getCount() && cursor.moveToPosition(position + 1)
+                && cursor.getInt(TYPE_COLUMN) == Notes.TYPE_NOTE;
+        cursor.moveToPosition(position);
+        mIsFirstItem = !previousNote;
+        mIsLastItem = !nextNote;
+        mIsOnlyOneItem = !previousNote && !nextNote;
+        mIsOneNoteFollowingFolder = mIsOnlyOneItem;
+        mIsMultiNotesFollowingFolder = !previousNote && nextNote;
     }
 
     public boolean isOneFollowingFolder() {
         return mIsOneNoteFollowingFolder;
     }
+
+    public boolean isPinned() { return mPinned; }
 
     public boolean isMultiFollowingFolder() {
         return mIsMultiNotesFollowingFolder;
