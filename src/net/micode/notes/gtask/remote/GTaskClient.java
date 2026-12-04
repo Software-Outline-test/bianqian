@@ -111,6 +111,9 @@ public class GTaskClient {
     }
 
     public boolean login(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return false;
+        }
         // we suppose that the cookie would expire after 5 minutes
         // then we need to re-login
         final long interval = 1000 * 60 * 5;
@@ -138,7 +141,7 @@ public class GTaskClient {
         }
 
         // login with custom domain if necessary
-        if (!(mAccount.name.toLowerCase().endsWith("gmail.com") || mAccount.name.toLowerCase()
+        if (!(mAccount.name.toLowerCase(java.util.Locale.ROOT).endsWith("gmail.com") || mAccount.name.toLowerCase(java.util.Locale.ROOT)
                 .endsWith("googlemail.com"))) {
             StringBuilder url = new StringBuilder(GTASK_URL).append("a/");
             int index = mAccount.name.indexOf('@') + 1;
@@ -198,7 +201,7 @@ public class GTaskClient {
             authToken = authTokenBundle.getString(AccountManager.KEY_AUTHTOKEN);
             if (invalidateToken) {
                 accountManager.invalidateAuthToken("com.google", authToken);
-                loginGoogleAccount(activity, false);
+                authToken = loginGoogleAccount(activity, false);
             }
         } catch (Exception e) {
             Log.e(TAG, "get auth token failed");

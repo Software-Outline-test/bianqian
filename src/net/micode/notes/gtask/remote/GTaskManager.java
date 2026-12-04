@@ -65,15 +65,15 @@ public class GTaskManager {
 
     private static GTaskManager mInstance = null;
 
-    private Activity mActivity;
+    private java.lang.ref.WeakReference<Activity> mActivity = new java.lang.ref.WeakReference<>(null);
 
-    private Context mContext;
+    private android.app.Application mContext;
 
     private ContentResolver mContentResolver;
 
     private boolean mSyncing;
 
-    private boolean mCancelled;
+    private volatile boolean mCancelled;
 
     private HashMap<String, TaskList> mGTaskListHashMap;
 
@@ -110,7 +110,7 @@ public class GTaskManager {
 
     public synchronized void setActivityContext(Activity activity) {
         // used for getting authtoken
-        mActivity = activity;
+        mActivity = new java.lang.ref.WeakReference<>(activity);
     }
 
     public int sync(Context context, GTaskASyncTask asyncTask) {
@@ -118,10 +118,11 @@ public class GTaskManager {
             Log.d(TAG, "Sync is in progress");
             return STATE_SYNC_IN_PROGRESS;
         }
-        mContext = context;
+        mContext = (android.app.Application) context.getApplicationContext();
         mContentResolver = mContext.getContentResolver();
         mSyncing = true;
         mCancelled = false;
+        if (asyncTask.isCancellationRequested()) { mCancelled = true; }
         mGTaskListHashMap.clear();
         mGTaskHashMap.clear();
         mMetaHashMap.clear();
@@ -135,7 +136,7 @@ public class GTaskManager {
 
             // login google task
             if (!mCancelled) {
-                if (!client.login(mActivity)) {
+                if (!client.login(mActivity.get())) {
                     throw new NetworkFailureException("login google task failed");
                 }
             }
@@ -608,7 +609,7 @@ public class GTaskManager {
         sqlNote.setContent(node.getLocalJSONFromContent());
 
         Long parentId = (node instanceof Task) ? mGidToNid.get(((Task) node).getParent().getGid())
-                : new Long(Notes.ID_ROOT_FOLDER);
+                : Long.valueOf(Notes.ID_ROOT_FOLDER);
         if (parentId == null) {
             Log.e(TAG, "cannot find task's parent id locally");
             throw new ActionFailureException("cannot update local node");

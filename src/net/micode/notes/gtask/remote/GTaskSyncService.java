@@ -39,22 +39,40 @@ public class GTaskSyncService extends Service {
 
     public final static String GTASK_SERVICE_BROADCAST_PROGRESS_MSG = "progressMsg";
 
-    private static GTaskASyncTask mSyncTask = null;
+    private GTaskASyncTask mSyncTask;
+    private static java.lang.ref.WeakReference<GTaskSyncService> sRunningService = new java.lang.ref.WeakReference<>(null);
 
     private static String mSyncProgress = "";
 
+    boolean isCurrentSyncOwner() { return sRunningService.get() == this && mSyncTask != null; }
+
     private void startSync() {
         if (mSyncTask == null) {
-            mSyncTask = new GTaskASyncTask(this, new GTaskASyncTask.OnCompleteListener() {
-                public void onComplete() {
-                    mSyncTask = null;
-                    sendBroadcast("");
-                    stopSelf();
-                }
-            });
+            sRunningService = new java.lang.ref.WeakReference<>(this);
+            mSyncTask = new GTaskASyncTask(this, new SyncCompletion(this));
             sendBroadcast("");
             mSyncTask.execute();
         }
+    }
+
+    private static final class SyncCompletion implements GTaskASyncTask.OnCompleteListener {
+        private final java.lang.ref.WeakReference<GTaskSyncService> owner;
+        SyncCompletion(GTaskSyncService service) { owner = new java.lang.ref.WeakReference<>(service); }
+        public void onComplete() {
+            GTaskSyncService service = owner.get();
+            if (service == null) { return; }
+            service.mSyncTask = null;
+            if (sRunningService.get() != service) { return; }
+            sRunningService.clear();
+            service.sendBroadcast("");
+            service.stopSelf();
+        }
+    }
+
+    @Override public void onDestroy() {
+        if (mSyncTask != null) { mSyncTask.cancelSync(); }
+        if (sRunningService.get() == this) { sRunningService.clear(); }
+        super.onDestroy();
     }
 
     private void cancelSync() {
@@ -65,7 +83,7 @@ public class GTaskSyncService extends Service {
 
     @Override
     public void onCreate() {
-        mSyncTask = null;
+        super.onCreate();
     }
 
     @Override
@@ -126,7 +144,8 @@ public class GTaskSyncService extends Service {
     }
 
     public static boolean isSyncing() {
-        return mSyncTask != null;
+        GTaskSyncService service = sRunningService.get();
+        return service != null && service.mSyncTask != null;
     }
 
     public static String getProgressString() {

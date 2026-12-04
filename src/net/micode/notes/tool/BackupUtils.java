@@ -42,7 +42,7 @@ public class BackupUtils {
 
     public static synchronized BackupUtils getInstance(Context context) {
         if (sInstance == null) {
-            sInstance = new BackupUtils(context);
+            sInstance = new BackupUtils(context.getApplicationContext());
         }
         return sInstance;
     }

@@ -40,16 +40,20 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
         void onComplete();
     }
 
-    private Context mContext;
+    private android.app.Application mContext;
+
+    private final java.lang.ref.WeakReference<GTaskSyncService> mService;
 
     private NotificationManager mNotifiManager;
 
     private GTaskManager mTaskManager;
 
     private OnCompleteListener mOnCompleteListener;
+    private volatile boolean mCancelRequested;
 
     public GTaskASyncTask(Context context, OnCompleteListener listener) {
-        mContext = context;
+        mContext = (android.app.Application) context.getApplicationContext();
+        mService = new java.lang.ref.WeakReference<>(context instanceof GTaskSyncService ? (GTaskSyncService) context : null);
         mOnCompleteListener = listener;
         mNotifiManager = (NotificationManager) mContext
                 .getSystemService(Context.NOTIFICATION_SERVICE);
@@ -57,8 +61,11 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
     }
 
     public void cancelSync() {
+        mCancelRequested = true;
         mTaskManager.cancelSync();
     }
+
+    boolean isCancellationRequested() { return mCancelRequested; }
 
     public void publishProgess(String message) {
         publishProgress(new String[] {
@@ -71,8 +78,7 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
             mNotifiManager.createNotificationChannel(new NotificationChannel(SYNC_CHANNEL_ID,
                     mContext.getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW));
         }
-        int pendingIntentFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                ? PendingIntent.FLAG_IMMUTABLE : 0;
+        int pendingIntentFlags = PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pendingIntent;
         if (tickerId != R.string.ticker_success) {
             pendingIntent = PendingIntent.getActivity(mContext, 0, new Intent(mContext,
@@ -99,6 +105,7 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
 
     @Override
     protected Integer doInBackground(Void... unused) {
+        if (mCancelRequested) { return GTaskManager.STATE_SYNC_CANCELLED; }
         publishProgess(mContext.getString(R.string.sync_progress_login, NotesPreferenceActivity
                 .getSyncAccountName(mContext)));
         return mTaskManager.sync(mContext, this);
@@ -106,14 +113,19 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
 
     @Override
     protected void onProgressUpdate(String... progress) {
+        GTaskSyncService service = mService.get();
+        if (service == null || !service.isCurrentSyncOwner()) { return; }
         showNotification(R.string.ticker_syncing, progress[0]);
-        if (mContext instanceof GTaskSyncService) {
-            ((GTaskSyncService) mContext).sendBroadcast(progress[0]);
-        }
+        service.sendBroadcast(progress[0]);
     }
 
     @Override
     protected void onPostExecute(Integer result) {
+        GTaskSyncService service = mService.get();
+        if (service == null || !service.isCurrentSyncOwner()) {
+            if (mOnCompleteListener != null) { mOnCompleteListener.onComplete(); }
+            return;
+        }
         if (result == GTaskManager.STATE_SUCCESS) {
             showNotification(R.string.ticker_success, mContext.getString(
                     R.string.success_sync_account, mTaskManager.getSyncAccount()));
@@ -127,12 +139,7 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
                     .getString(R.string.error_sync_cancelled));
         }
         if (mOnCompleteListener != null) {
-            new Thread(new Runnable() {
-
-                public void run() {
-                    mOnCompleteListener.onComplete();
-                }
-            }).start();
+            mOnCompleteListener.onComplete();
         }
     }
 }

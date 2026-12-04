@@ -265,7 +265,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     ResourceParser.RED);
             note.setWorkingText(sb.toString());
             if (note.saveNote()) {
-                sp.edit().putBoolean(PREFERENCE_ADD_INTRODUCTION, true).commit();
+                sp.edit().putBoolean(PREFERENCE_ADD_INTRODUCTION, true).apply();
             } else {
                 Log.e(TAG, "Save introduction note error");
                 return;
@@ -293,7 +293,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     private void initResources() {
         mContentResolver = this.getContentResolver();
-        mBackgroundQueryHandler = new BackgroundQueryHandler(this.getContentResolver());
+        mBackgroundQueryHandler = new BackgroundQueryHandler(this);
         mCurrentFolderId = Notes.ID_ROOT_FOLDER;
         mNotesListView = (ListView) findViewById(R.id.notes_list);
         mNotesListView.addFooterView(LayoutInflater.from(this).inflate(R.layout.note_list_footer, null),
@@ -552,24 +552,20 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         mListQueryTask.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
     }
 
-    private final class BackgroundQueryHandler extends AsyncQueryHandler {
-        public BackgroundQueryHandler(ContentResolver contentResolver) {
-            super(contentResolver);
+    private static final class BackgroundQueryHandler extends AsyncQueryHandler {
+        private final WeakReference<NotesListActivity> owner;
+        BackgroundQueryHandler(NotesListActivity activity) {
+            super(activity.getContentResolver());
+            owner = new WeakReference<>(activity);
         }
-
-        @Override
-        protected void onQueryComplete(int token, Object cookie, Cursor cursor) {
-            switch (token) {
-                case FOLDER_LIST_QUERY_TOKEN:
-                    if (cursor != null && cursor.getCount() > 0) {
-                        showFolderListMenu(cursor);
-                    } else {
-                        Log.e(TAG, "Query folder failed");
-                    }
-                    break;
-                default:
-                    return;
+        @Override protected void onQueryComplete(int token, Object cookie, Cursor cursor) {
+            NotesListActivity activity = owner.get();
+            if (activity == null || activity.mDestroyed || !activity.mStarted || activity.isFinishing()
+                    || token != FOLDER_LIST_QUERY_TOKEN || cursor == null || cursor.getCount() == 0) {
+                if (cursor != null) { cursor.close(); }
+                return;
             }
+            activity.showFolderListMenu(cursor);
         }
     }
 
@@ -696,7 +692,8 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                 startAsyncNotesListQuery();
             }
         });
-        builder.show();
+        builder.setOnDismissListener(dialog -> adapter.changeCursor(null));
+        mFolderDialog = builder.show();
     }
 
     private void createNewNote() {
@@ -728,6 +725,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     @Override
     protected void onDestroy() {
         mDestroyed = true;
+        mBackgroundQueryHandler.cancelOperation(FOLDER_LIST_QUERY_TOKEN);
         if (mListQueryTask != null) { mListQueryTask.cancel(false); }
         if (mItemPopup != null) { mItemPopup.dismiss(); }
         if (mFolderDialog != null) { mFolderDialog.dismiss(); }
@@ -1042,35 +1040,27 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     }
 
     private void exportNoteToText(final Uri destination) {
-        final BackupUtils backup = BackupUtils.getInstance(NotesListActivity.this);
-        new AsyncTask<Void, Void, Integer>() {
+        new TextExportTask(this, destination).execute();
+    }
 
-            @Override
-            protected Integer doInBackground(Void... unused) {
-                return backup.exportToText(destination);
-            }
-
-            @Override
-            protected void onPostExecute(Integer result) {
-                if (result == BackupUtils.STATE_SUCCESS) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
-                    builder.setTitle(NotesListActivity.this
-                            .getString(R.string.success_sdcard_export));
-                    builder.setMessage(R.string.exported_to_selected_file);
-                    builder.setPositiveButton(android.R.string.ok, null);
-                    builder.show();
-                } else if (result == BackupUtils.STATE_SYSTEM_ERROR) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
-                    builder.setTitle(NotesListActivity.this
-                            .getString(R.string.failed_sdcard_export));
-                    builder.setMessage(NotesListActivity.this
-                            .getString(R.string.error_sdcard_export));
-                    builder.setPositiveButton(android.R.string.ok, null);
-                    builder.show();
-                }
-            }
-
-        }.execute();
+    private static final class TextExportTask extends AsyncTask<Void, Void, Integer> {
+        private final WeakReference<NotesListActivity> owner;
+        private final BackupUtils backup;
+        private final Uri destination;
+        TextExportTask(NotesListActivity activity, Uri destination) {
+            owner = new WeakReference<>(activity);
+            backup = BackupUtils.getInstance(activity.getApplicationContext());
+            this.destination = destination;
+        }
+        @Override protected Integer doInBackground(Void... unused) { return backup.exportToText(destination); }
+        @Override protected void onPostExecute(Integer result) {
+            NotesListActivity activity = owner.get();
+            if (activity == null || activity.mDestroyed || activity.isFinishing()) { return; }
+            new AlertDialog.Builder(activity)
+                    .setTitle(result == BackupUtils.STATE_SUCCESS ? R.string.success_sdcard_export : R.string.failed_sdcard_export)
+                    .setMessage(result == BackupUtils.STATE_SUCCESS ? R.string.exported_to_selected_file : R.string.error_sdcard_export)
+                    .setPositiveButton(android.R.string.ok, null).show();
+        }
     }
 
     private boolean isSyncMode() {
