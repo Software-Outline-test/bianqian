@@ -160,6 +160,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.note_list);
+        AgentUi.install(this);
         DropdownMenu.bindOptionsButton(this);
         mSortMode = NoteOrdering.load(this);
         initResources();
@@ -182,6 +183,10 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         super.onNewIntent(intent);
         setIntent(intent);
         openNoteFromShortcut(intent);
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return AgentUi.shortcut(this, event) || super.dispatchKeyEvent(event);
     }
 
     private void openNoteFromShortcut(Intent intent) {
@@ -912,7 +917,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
             Log.e(TAG, "Wrong state:" + mState);
         }
         menu.add(Menu.NONE, R.id.menu_sort_notes, Menu.NONE, R.string.menu_sort_notes);
-        menu.add(Menu.NONE, R.id.menu_ocr_import, Menu.NONE, R.string.ocr_title);
+        menu.add(Menu.NONE, R.id.menu_ai_agent, Menu.NONE, R.string.agent_title);
         MenuItem recycle = menu.add(Menu.NONE, R.id.menu_recycle_bin, Menu.NONE,
                 R.string.recycle_title);
         try {
@@ -926,15 +931,13 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.menu_ai_agent) { AgentUi.toggle(this); return true; }
         if (item.getItemId() == R.id.menu_sort_notes) {
             showSortDialog();
             return true;
         }
         if (item.getItemId() == R.id.menu_ocr_import) {
-            Intent intent = new Intent(this, OcrImportActivity.class);
-            intent.putExtra(Notes.INTENT_EXTRA_FOLDER_ID, mCurrentFolderId);
-            intent.putExtra(Notes.INTENT_EXTRA_TAGS, mTagFilter);
-            startActivity(intent);
+            AgentUi.openImages(this);
             return true;
         }
         if (item.getItemId() == R.id.menu_recycle_bin) {

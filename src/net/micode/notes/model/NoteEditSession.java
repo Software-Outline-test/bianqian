@@ -103,6 +103,7 @@ public final class NoteEditSession {
                 || note.getNoteId() != mNoteId
                 || !TextUtils.equals(mNoteRow.getAsString(NoteColumns.TITLE), note.getTitle())
                 || !TextUtils.equals(savedText(), note.getContent())
+                || !TextUtils.equals(savedMap(), note.getMindMap())
                 || savedMode() != note.getCheckListMode()
                 || number(NoteColumns.PARENT_ID, 0) != note.getFolderId()
                 || getAlertDate() != note.getAlertDate()
@@ -189,4 +190,5 @@ public final class NoteEditSession {
         Integer mode = row == null ? null : row.getAsInteger(TextNote.MODE);
         return mode == null ? 0 : mode;
     }
+    private String savedMap() { ContentValues row=textRow();String value=row==null?null:row.getAsString(TextNote.MIND_MAP);return value==null?"":value; }
 }

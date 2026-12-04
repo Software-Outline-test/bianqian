@@ -15,12 +15,6 @@ project.properties
 /build/
 /work/
 /local.properties
-/build.gradle
-/settings.gradle
-/gradle.properties
-/gradlew
-/gradlew.bat
-/gradle/
 /.env
 /.env.*
 *.apk
@@ -31,3 +25,18 @@ project.properties
 *.db-journal
 *.db-wal
 *.db-shm
+
+# AI gateway local environments, credentials and Python caches
+**/.env
+**/.env.*
+!**/.env.example
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+/server/evaluation-report*.json
+
+# Local TLS identities and credentials
+*.pem
+*.key
+*.p12
+*.pfx

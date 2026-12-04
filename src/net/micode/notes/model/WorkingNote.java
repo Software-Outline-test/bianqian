@@ -41,6 +41,7 @@ public class WorkingNote {
     private String mContent;
     private String mTitle = "";
     private String mAttachments = "[]";
+    private String mMindMap = "";
     // Note mode
     private int mMode;
 
@@ -168,6 +169,8 @@ public class WorkingNote {
                     if (DataConstants.NOTE.equals(type)) {
                         mContent = cursor.getString(DATA_CONTENT_COLUMN);
                         mMode = cursor.getInt(DATA_MODE_COLUMN);
+                        String map = cursor.getString(4);
+                        mMindMap = map == null ? "" : map;
                         mNote.setTextDataId(cursor.getLong(DATA_ID_COLUMN));
                     } else if (DataConstants.CALL_NOTE.equals(type)) {
                         mNote.setCallDataId(cursor.getLong(DATA_ID_COLUMN));
@@ -239,7 +242,7 @@ public class WorkingNote {
     }
 
     public boolean isBlankNewNote() {
-        return !existInDatabase() && "[]".equals(mAttachments) && mTitle.trim().length() == 0
+        return !existInDatabase() && mMindMap.isEmpty() && "[]".equals(mAttachments) && mTitle.trim().length() == 0
                 && (mContent == null || mContent.trim().length() == 0);
     }
 
@@ -324,6 +327,11 @@ public class WorkingNote {
     }
 
     public String getAttachments() { return mAttachments; }
+    public String getMindMap() { return mMindMap; }
+    public void setMindMap(String json) {
+        String value = json == null || json.isEmpty() ? "" : MindMap.parse(json).json();
+        if (!TextUtils.equals(value, mMindMap)) { mMindMap=value; mNote.setTextData(TextNote.MIND_MAP,value); }
+    }
 
     public void setAttachments(String json) {
         String value = NoteAttachments.encode(NoteAttachments.decode(json));

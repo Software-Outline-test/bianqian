@@ -1,0 +1,72 @@
+plugins {
+    id 'com.android.application' version '9.1.0'
+}
+
+// Generate an AGP-compatible manifest while preserving the legacy source manifest.
+def localManifestFile = layout.buildDirectory.file('generated/localManifest/AndroidManifest.xml')
+def prepareLocalManifest = tasks.register('prepareLocalManifest') {
+    inputs.file('AndroidManifest.xml')
+    outputs.file(localManifestFile)
+    doLast {
+        def output = localManifestFile.get().asFile
+        output.parentFile.mkdirs()
+        output.setText(file('AndroidManifest.xml').getText('UTF-8')
+                .replaceAll(/\s+package="net\.micode\.notes"/, '')
+                .replaceAll(/<uses-sdk\b[^>]*\/>/, ''), 'UTF-8')
+    }
+}
+
+tasks.configureEach {
+    if (name.startsWith('process') && name.endsWith('MainManifest')) {
+        dependsOn(prepareLocalManifest)
+    }
+}
+
+android {
+    namespace 'net.micode.notes'
+    compileSdk = 36
+    compileSdkMinor = 1
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'net.micode.notes'
+        minSdk 23
+        targetSdk 22
+        versionCode 1
+        versionName '0.1'
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile localManifestFile
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+        }
+        androidTest {
+            java.srcDirs = ['tests']
+            manifest.srcFile 'tests/AndroidManifest.xml'
+        }
+        // Optional, local-only certificate resources for the dedicated test emulator.
+        // Release builds never use this overlay. No credential is packaged here.
+        if (project.hasProperty('notesLocalAiRes')) {
+            debug.res.srcDir(file(project.property('notesLocalAiRes')))
+        }
+    }
+
+    useLibrary 'org.apache.http.legacy'
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    def optionalLibraries = new File(androidComponents.sdkComponents.sdkDirectory.get().asFile,
+            'platforms/android-36.1/optional')
+    androidTestCompileOnly files(['android.test.base.jar', 'android.test.runner.jar',
+            'android.test.mock.jar'].collect { new File(optionalLibraries, it) })
+}
+
+apply from: 'ocr.gradle'

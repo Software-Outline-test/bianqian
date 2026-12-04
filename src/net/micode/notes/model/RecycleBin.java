@@ -108,6 +108,12 @@ public final class RecycleBin {
         }
     }
 
+    /** Read current metadata for post-commit reminders and widget refresh. */
+    public static Result snapshot(ContentResolver resolver,long id) {
+        Item item=readAll(resolver).get(id);
+        return new Result(item!=null,item==null?Collections.<Item>emptyList():Collections.singletonList(item));
+    }
+
     public static Result trash(ContentResolver resolver, Collection<Long> ids) {
         try {
             Map<Long, Item> all = readAll(resolver);

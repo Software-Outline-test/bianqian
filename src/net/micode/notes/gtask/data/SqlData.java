@@ -43,7 +43,7 @@ public class SqlData {
 
     public static final String[] PROJECTION_DATA = new String[] {
             DataColumns.ID, DataColumns.MIME_TYPE, DataColumns.CONTENT, DataColumns.DATA1,
-            DataColumns.DATA3
+            DataColumns.DATA3, DataColumns.DATA2
     };
 
     public static final int DATA_ID_COLUMN = 0;
@@ -69,6 +69,7 @@ public class SqlData {
     private long mDataContentData1;
 
     private String mDataContentData3;
+    private String mDataContentData2 = "";
 
     private ContentValues mDiffDataValues;
 
@@ -96,6 +97,7 @@ public class SqlData {
         mDataContent = c.getString(DATA_CONTENT_COLUMN);
         mDataContentData1 = c.getLong(DATA_CONTENT_DATA_1_COLUMN);
         mDataContentData3 = c.getString(DATA_CONTENT_DATA_3_COLUMN);
+        if (c.getColumnCount()>5) { String value=c.getString(5);mDataContentData2=value==null?"":value; }
     }
 
     public void setContent(JSONObject js) throws JSONException {
@@ -129,6 +131,9 @@ public class SqlData {
             mDiffDataValues.put(DataColumns.DATA3, dataContentData3);
         }
         mDataContentData3 = dataContentData3;
+        String data2=js.optString(DataColumns.DATA2, mIsCreate?"":mDataContentData2);
+        if(mIsCreate||!mDataContentData2.equals(data2)){mDiffDataValues.put(DataColumns.DATA2,data2);}
+        mDataContentData2=data2;
     }
 
     public JSONObject getContent() throws JSONException {
@@ -142,6 +147,7 @@ public class SqlData {
         js.put(DataColumns.CONTENT, mDataContent);
         js.put(DataColumns.DATA1, mDataContentData1);
         js.put(DataColumns.DATA3, mDataContentData3);
+        js.put(DataColumns.DATA2, mDataContentData2);
         return js;
     }
 

@@ -261,6 +261,8 @@ public class Notes {
          * <P> Type: Integer 1:check list mode 0: normal mode </P>
          */
         public static final String MODE = DATA1;
+        /** Versioned editable mind-map JSON. Empty for ordinary notes. */
+        public static final String MIND_MAP = DATA2;
 
         public static final int MODE_CHECK_LIST = 1;
 

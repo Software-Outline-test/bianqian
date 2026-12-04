@@ -344,18 +344,14 @@ public class OcrImportTest extends InstrumentationTestCase {
         }
     }
 
-    public void testHomeMenuOpensImageImport() throws Exception {
-        home = (NotesListActivity) getInstrumentation().startActivitySync(new Intent(target,
-                NotesListActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        Instrumentation.ActivityMonitor monitor = getInstrumentation().addMonitor(
-                OcrImportActivity.class.getName(), null, false);
-        try {
-            assertTrue(getInstrumentation().invokeMenuActionSync(home, R.id.menu_ocr_import, 0));
-            Activity opened = getInstrumentation().waitForMonitorWithTimeout(monitor, 5000);
-            assertNotNull(opened); activity = (OcrImportActivity) opened;
-            assertEquals(0, countNotes());
-            capture("ocr-empty.png");
-        } finally { getInstrumentation().removeMonitor(monitor); }
+    public void testHomeMenuUsesUnifiedAgentEntry() {
+        home = (NotesListActivity)getInstrumentation().startActivitySync(new Intent(target,NotesListActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        onMain(()->{
+            android.widget.PopupMenu popup=new android.widget.PopupMenu(home,home.findViewById(R.id.more_options));
+            home.onPrepareOptionsMenu(popup.getMenu());
+            assertNotNull(popup.getMenu().findItem(R.id.menu_ai_agent));assertNull(popup.getMenu().findItem(R.id.menu_ocr_import));
+            assertEquals(0,countNotes());
+        });
     }
 
     private void open() {

@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="agent_updated">已更新便签「%1$s」#%2$d，可撤销恢复。</string>
+    <string name="agent_choose">请选择后继续，也可以在输入框补充要求。</string>
+    <string name="agent_previous">上一步</string>
+    <string name="agent_continue">继续</string>
+    <string name="agent_photos">图片</string>
+    <string name="agent_tasks">功能</string>
+    <string name="agent_ocr_attached">已采用来源文字：%1$d 字；发送命令后才交给模型。</string>
+    <string name="agent_choices_stale">这个选择已失效，请重新选择当前步骤。</string>
+    <string name="agent_back_done">已返回上一选择；本任务已经保存的改动已撤销。</string>
+    <string name="agent_choice_writes">请先完成本次任务，再开始新的选择步骤。</string>
+    <string name="agent_ocr_save_text">直接保存文字（无需 AI）</string>
+    <string name="agent_question_single">%1$s（单选）</string>
+    <string name="agent_question_multi">%1$s（可多选）</string>
+    <string name="agent_option_description">%1$s\n%2$s</string>
+    <string name="mind_map_selection">已选：%1$s · %2$d/%3$d 节点</string>
+    <string name="mind_map_edit_title">思维导图 · 点节点编辑，长按更多 · %1$d个节点</string>
+    <string name="agent_source_label">来源：%1$s（%2$d字，点击移除）</string>
+</resources>

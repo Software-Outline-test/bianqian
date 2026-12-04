@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_avatar_description">開啟小箋智慧助手，拖曳可移動形象</string>
+    <string name="agent_title">小箋 · 便箋管家</string>
+    <string name="agent_name">小箋</string>
+    <string name="agent_drag">拖曳標題移動視窗</string>
+    <string name="agent_minimize">收起</string>
+    <string name="agent_hint">拖曳標題移動 · 拖曳右下角調整大小</string>
+    <string name="agent_refresh">重新整理</string>
+    <string name="agent_service">服務</string>
+    <string name="agent_shortcuts">快捷鍵</string>
+    <string name="agent_undo">復原</string>
+    <string name="agent_result">結果</string>
+    <string name="agent_input_hint">例如：把專案會議記錄擷取為待辦並儲存</string>
+    <string name="agent_send">傳送</string>
+    <string name="agent_stop">停止</string>
+    <string name="agent_resize">拖曳調整對話框大小</string>
+    <string name="agent_key_open">開啟／收起助手</string>
+    <string name="agent_key_send">傳送指令</string>
+    <string name="agent_key_close">收起視窗</string>
+    <string name="agent_you">你</string>
+    <string name="agent_receipt">操作回報</string>
+    <string name="agent_progress">執行進度</string>
+    <string name="agent_welcome">你好，我是小箋，你的便箋管家。可以整理、摘要、潤飾、擷取待辦、圖片轉文字和產生可編輯心智圖。點「功能」或直接傳送指令；遇到選項，勾選後繼續，可點「上一步」重選或「復原」儲存變更。心智圖直接更新原便箋，點節點即可編輯；摘要及待辦追加，整理及潤飾確認後改正文。不滿意可復原。相關文字會傳送到所選模型，圖片僅在本機辨識。</string>
+    <string name="agent_planning">正在規劃…</string>
+    <string name="agent_step">正在執行第 %1$d / 8 步…</string>
+    <string name="agent_saved">已儲存新便箋「%1$s」#%2$d</string>
+    <string name="agent_tagged">已為便箋 #%1$d 更新標籤</string>
+    <string name="agent_tool_error">操作未完成：%1$s</string>
+    <string name="agent_step_limit">已達到本次執行步數上限，請縮小指令範圍。已完成的操作可復原。</string>
+    <string name="agent_failed">請求失敗，請檢查「服務」和模型是否可用後重試。已經完成的操作仍然保留，可點「復原」。</string>
+    <string name="agent_stopped">已停止。已完成的操作仍然保留，可復原上一條指令的變更。</string>
+    <string name="agent_undo_done">已復原上一條指令，原便箋保留。</string>
+    <string name="agent_undo_conflict">暫時無法復原：請先關閉相關編輯頁。執行後被修改的便箋會受到保護。</string>
+    <string name="agent_searching">正在尋找相關便箋…</string>
+    <string name="agent_reading">正在讀取原文…</string>
+    <string name="agent_creating">正在儲存新便箋…</string>
+    <string name="agent_tagging">正在新增標籤…</string>
+    <string name="agent_command_limit">請將每條指令控制在 2,000 字以內。</string>
+    <string name="agent_close_editor">請先關閉相關便箋的編輯頁，再從首頁修改原文或標籤。</string>
+    <string name="agent_narrow_scope">請縮小範圍：每條指令最多讀取 3 篇，每篇原文不超過 3,000 字。</string>
+    <string name="agent_note_error">便箋可能已變更，或目前操作不可用。請重新尋找或縮小指令範圍。</string>
+    <string name="agent_updating">正在更新原便箋…</string>
+    <string name="agent_destination">寫入位置：%1$s  ▾</string>
+</resources>

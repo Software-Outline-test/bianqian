@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_avatar_description">打开小笺智能体，拖动可移动形象</string>
+    <string name="agent_title">小笺 · 便签管家</string>
+    <string name="agent_name">小笺</string>
+    <string name="agent_drag">拖动标题移动窗口</string>
+    <string name="agent_minimize">收起</string>
+    <string name="agent_hint">拖动标题移动 · 拖动右下角调整大小</string>
+    <string name="agent_refresh">刷新</string>
+    <string name="agent_service">服务</string>
+    <string name="agent_shortcuts">快捷键</string>
+    <string name="agent_undo">撤销</string>
+    <string name="agent_result">结果</string>
+    <string name="agent_input_hint">例如：把项目会议记录提取为待办并保存</string>
+    <string name="agent_send">发送</string>
+    <string name="agent_stop">停止</string>
+    <string name="agent_resize">拖动调整对话框大小</string>
+    <string name="agent_key_open">打开／收起智能体</string>
+    <string name="agent_key_send">发送命令</string>
+    <string name="agent_key_close">收起窗口</string>
+    <string name="agent_you">你</string>
+    <string name="agent_receipt">操作回执</string>
+    <string name="agent_progress">执行进度</string>
+    <string name="agent_welcome">你好，我是小笺，你的便签管家。可以整理、摘要、润色、提取待办、图片转文字和生成可编辑思维导图。点「功能」或直接发命令；遇到选项，勾选后继续，可点「上一步」重选或「撤销」保存改动。导图直接更新原便签，点节点即可编辑；摘要和待办追加，整理和润色确认后改正文。不满意可撤销。相关文字会发送到所选模型，图片仅在本地识别。</string>
+    <string name="agent_planning">正在规划…</string>
+    <string name="agent_step">正在执行第 %1$d / 8 步…</string>
+    <string name="agent_saved">已保存新便签「%1$s」#%2$d</string>
+    <string name="agent_tagged">已为便签 #%1$d 更新标签</string>
+    <string name="agent_tool_error">操作未完成：%1$s</string>
+    <string name="agent_step_limit">已达到本次执行步数上限，请缩小命令范围。已完成的操作可撤销。</string>
+    <string name="agent_failed">请求失败，请检查「服务」和模型是否可用后重试。已经完成的操作仍然保留，可点「撤销」。</string>
+    <string name="agent_stopped">已停止。已完成的操作仍然保留，可撤销上一条命令的改动。</string>
+    <string name="agent_undo_done">已撤销上一条命令，原便签保留。</string>
+    <string name="agent_undo_conflict">暂时无法撤销：请先关闭相关编辑页。执行后被修改的便签会受到保护。</string>
+    <string name="agent_searching">正在查找相关便签…</string>
+    <string name="agent_reading">正在读取原文…</string>
+    <string name="agent_creating">正在保存新便签…</string>
+    <string name="agent_tagging">正在添加标签…</string>
+    <string name="agent_command_limit">请将每条命令控制在 2,000 字以内。</string>
+    <string name="agent_close_editor">请先关闭相关便签的编辑页，再从首页修改原文或标签。</string>
+    <string name="agent_narrow_scope">请缩小范围：每条命令最多读取 3 篇，每篇原文不超过 3,000 字。</string>
+    <string name="agent_note_error">便签可能已变化，或当前操作不可用。请重新查找或缩小命令范围。</string>
+    <string name="agent_updating">正在更新原便签…</string>
+    <string name="agent_destination">写入位置：%1$s  ▾</string>
+</resources>
