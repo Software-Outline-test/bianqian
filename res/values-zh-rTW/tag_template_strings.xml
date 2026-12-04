@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tag_study">"学习"</string>
+    <string name="tag_work">"工作"</string>
+    <string name="tag_life">"生活"</string>
+    <string name="tag_meeting">"会议"</string>
+    <string name="tag_todo">"待办"</string>
+    <string name="tag_idea">"灵感"</string>
+    <string name="tag_reference">"资料"</string>
+    <string name="tag_important">"重要"</string>
+    <string name="menu_note_tags">"管理标签"</string>
+    <string name="menu_use_template">"使用模板"</string>
+    <string name="filter_all_tags">"标签：全部便签 ▾"</string>
+    <string name="filter_selected_tags">"标签：%1$s ▾"</string>
+    <string name="filter_tags_title">"按标签筛选（匹配任一所选标签）"</string>
+    <string name="filter_tags_clear">"显示全部"</string>
+    <string name="first_template_title">"选择标签（可多选）"</string>
+    <string name="choose_template">"选择模板"</string>
+    <string name="blank_note">"空白便签"</string>
+    <string name="template_choose_tag">"选择模板所属标签"</string>
+    <string name="template_none">"暂无可用模板"</string>
+    <string name="template_existing_content">"便签已有内容，请选择模板的插入方式。"</string>
+    <string name="template_append">"追加到末尾"</string>
+    <string name="template_replace">"替换正文"</string>
+    <string name="template_replace_confirm">"确定用空白模板替换当前正文？"</string>
+    <string name="template_course">"课程笔记"</string>
+    <string name="template_plan">"学习计划"</string>
+    <string name="template_shopping">"购物清单"</string>
+    <string name="template_steps">"操作步骤"</string>
+    <string name="template_idea">"灵感记录"</string>
+    <string name="template_course_body">"课程：\n\n【重点】\n· \n· \n\n【理解 / 例子】\n\n【待弄懂】\n· "</string>
+    <string name="template_plan_body">"学习计划\n\n【目标】\n\n【要做的事】\n□ \n□ \n□ \n\n【进度 / 调整】\n"</string>
+    <string name="template_shopping_body">"购物清单\n\n【食品】\n□ \n□ \n\n【日用品】\n□ \n□ \n\n【购买提醒】\n"</string>
+    <string name="template_steps_body">"操作名称：\n\n【准备】\n\n【步骤】\n1. \n2. \n3. \n\n【注意】\n"</string>
+    <string name="template_idea_body">"灵感主题：\n\n【想到什么】\n\n【用在哪里】\n\n【下一步】\n"</string>
+    <string name="note_creation_next">"下一步"</string>
+    <string name="note_title_hint">标题</string>
+</resources>

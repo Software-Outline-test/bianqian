@@ -33,27 +33,46 @@ public class GTaskSyncService extends Service {
     public final static int ACTION_INVALID = 2;
 
     public final static String GTASK_SERVICE_BROADCAST_NAME = "net.micode.notes.gtask.remote.gtask_sync_service";
+    public final static String SYNC_STATUS_PERMISSION = "net.micode.notes.permission.SYNC_STATUS";
 
     public final static String GTASK_SERVICE_BROADCAST_IS_SYNCING = "isSyncing";
 
     public final static String GTASK_SERVICE_BROADCAST_PROGRESS_MSG = "progressMsg";
 
-    private static GTaskASyncTask mSyncTask = null;
+    private GTaskASyncTask mSyncTask;
+    private static java.lang.ref.WeakReference<GTaskSyncService> sRunningService = new java.lang.ref.WeakReference<>(null);
 
     private static String mSyncProgress = "";
 
+    boolean isCurrentSyncOwner() { return sRunningService.get() == this && mSyncTask != null; }
+
     private void startSync() {
         if (mSyncTask == null) {
-            mSyncTask = new GTaskASyncTask(this, new GTaskASyncTask.OnCompleteListener() {
-                public void onComplete() {
-                    mSyncTask = null;
-                    sendBroadcast("");
-                    stopSelf();
-                }
-            });
+            sRunningService = new java.lang.ref.WeakReference<>(this);
+            mSyncTask = new GTaskASyncTask(this, new SyncCompletion(this));
             sendBroadcast("");
             mSyncTask.execute();
         }
+    }
+
+    private static final class SyncCompletion implements GTaskASyncTask.OnCompleteListener {
+        private final java.lang.ref.WeakReference<GTaskSyncService> owner;
+        SyncCompletion(GTaskSyncService service) { owner = new java.lang.ref.WeakReference<>(service); }
+        public void onComplete() {
+            GTaskSyncService service = owner.get();
+            if (service == null) { return; }
+            service.mSyncTask = null;
+            if (sRunningService.get() != service) { return; }
+            sRunningService.clear();
+            service.sendBroadcast("");
+            service.stopSelf();
+        }
+    }
+
+    @Override public void onDestroy() {
+        if (mSyncTask != null) { mSyncTask.cancelSync(); }
+        if (sRunningService.get() == this) { sRunningService.clear(); }
+        super.onDestroy();
     }
 
     private void cancelSync() {
@@ -64,11 +83,15 @@ public class GTaskSyncService extends Service {
 
     @Override
     public void onCreate() {
-        mSyncTask = null;
+        super.onCreate();
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         Bundle bundle = intent.getExtras();
         if (bundle != null && bundle.containsKey(ACTION_STRING_NAME)) {
             switch (bundle.getInt(ACTION_STRING_NAME, ACTION_INVALID)) {
@@ -81,9 +104,10 @@ public class GTaskSyncService extends Service {
                 default:
                     break;
             }
-            return START_STICKY;
+            return START_NOT_STICKY;
         }
-        return super.onStartCommand(intent, flags, startId);
+        stopSelf(startId);
+        return START_NOT_STICKY;
     }
 
     @Override
@@ -100,9 +124,10 @@ public class GTaskSyncService extends Service {
     public void sendBroadcast(String msg) {
         mSyncProgress = msg;
         Intent intent = new Intent(GTASK_SERVICE_BROADCAST_NAME);
+        intent.setPackage(getPackageName());
         intent.putExtra(GTASK_SERVICE_BROADCAST_IS_SYNCING, mSyncTask != null);
         intent.putExtra(GTASK_SERVICE_BROADCAST_PROGRESS_MSG, msg);
-        sendBroadcast(intent);
+        sendBroadcast(intent, SYNC_STATUS_PERMISSION);
     }
 
     public static void startSync(Activity activity) {
@@ -119,7 +144,8 @@ public class GTaskSyncService extends Service {
     }
 
     public static boolean isSyncing() {
-        return mSyncTask != null;
+        GTaskSyncService service = sRunningService.get();
+        return service != null && service.mSyncTask != null;
     }
 
     public static String getProgressString() {

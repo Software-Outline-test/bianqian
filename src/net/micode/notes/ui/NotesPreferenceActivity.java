@@ -18,7 +18,6 @@ package net.micode.notes.ui;
 
 import android.accounts.Account;
 import android.accounts.AccountManager;
-import android.app.ActionBar;
 import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ContentValues;
@@ -35,7 +34,6 @@ import android.preference.PreferenceCategory;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.view.LayoutInflater;
-import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
@@ -81,7 +79,12 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         mReceiver = new GTaskReceiver();
         IntentFilter filter = new IntentFilter();
         filter.addAction(GTaskSyncService.GTASK_SERVICE_BROADCAST_NAME);
-        registerReceiver(mReceiver, filter);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(mReceiver, filter, GTaskSyncService.SYNC_STATUS_PERMISSION,
+                    null, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(mReceiver, filter, GTaskSyncService.SYNC_STATUS_PERMISSION, null);
+        }
 
         mOriAccounts = null;
         View header = LayoutInflater.from(this).inflate(R.layout.settings_header, null);
@@ -297,7 +300,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
             } else {
                 editor.putString(PREFERENCE_SYNC_ACCOUNT_NAME, "");
             }
-            editor.commit();
+            editor.apply();
 
             // clean up last sync time
             setLastSyncTime(this, 0);
@@ -327,7 +330,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         if (settings.contains(PREFERENCE_LAST_SYNC_TIME)) {
             editor.remove(PREFERENCE_LAST_SYNC_TIME);
         }
-        editor.commit();
+        editor.apply();
 
         // clean up local gtask related info
         new Thread(new Runnable() {
@@ -351,7 +354,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
                 Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = settings.edit();
         editor.putLong(PREFERENCE_LAST_SYNC_TIME, time);
-        editor.commit();
+        editor.apply();
     }
 
     public static long getLastSyncTime(Context context) {
@@ -364,11 +367,18 @@ public class NotesPreferenceActivity extends PreferenceActivity {
 
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (intent == null || !GTaskSyncService.GTASK_SERVICE_BROADCAST_NAME
+                    .equals(intent.getAction()) || !getPackageName().equals(intent.getPackage())) {
+                return;
+            }
             refreshUI();
             if (intent.getBooleanExtra(GTaskSyncService.GTASK_SERVICE_BROADCAST_IS_SYNCING, false)) {
                 TextView syncStatus = (TextView) findViewById(R.id.prefenerece_sync_status_textview);
-                syncStatus.setText(intent
-                        .getStringExtra(GTaskSyncService.GTASK_SERVICE_BROADCAST_PROGRESS_MSG));
+                String progress = intent.getStringExtra(
+                        GTaskSyncService.GTASK_SERVICE_BROADCAST_PROGRESS_MSG);
+                if (progress != null && progress.length() <= 512) {
+                    syncStatus.setText(progress);
+                }
             }
 
         }

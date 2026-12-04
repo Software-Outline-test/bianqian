@@ -16,6 +16,7 @@
 
 package net.micode.notes.ui;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Rect;
 import android.text.Layout;
@@ -37,6 +38,8 @@ import net.micode.notes.R;
 import java.util.HashMap;
 import java.util.Map;
 
+// The application deliberately uses platform Activities, themes and text widgets.
+@SuppressLint("AppCompatCustomView")
 public class NoteEditText extends EditText {
     private static final String TAG = "NoteEditText";
     private int mIndex;
@@ -100,6 +103,11 @@ public class NoteEditText extends EditText {
     }
 
     @Override
+    public boolean performClick() {
+        return super.performClick();
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent event) {
         switch (event.getAction()) {
             case MotionEvent.ACTION_DOWN:
@@ -112,6 +120,7 @@ public class NoteEditText extends EditText {
                 y += getScrollY();
 
                 Layout layout = getLayout();
+                if (layout == null) { return super.onTouchEvent(event); }
                 int line = layout.getLineForVertical(y);
                 int off = layout.getOffsetForHorizontal(line, x);
                 Selection.setSelection(getText(), off);

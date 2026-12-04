@@ -24,15 +24,22 @@ import android.app.SearchManager;
 import android.appwidget.AppWidgetManager;
 import android.content.ContentUris;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Icon;
 import android.graphics.Paint;
+import android.os.Build;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
 import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.TextUtils;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.format.DateUtils;
 import android.text.style.BackgroundColorSpan;
 import android.util.Log;
@@ -56,6 +63,12 @@ import net.micode.notes.R;
 import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.TextNote;
 import net.micode.notes.model.WorkingNote;
+import net.micode.notes.model.NoteTags;
+import net.micode.notes.model.NoteTemplate;
+import net.micode.notes.model.NoteEditSession;
+import net.micode.notes.model.NoteAttachments;
+import net.micode.notes.tool.NoteWordCount;
+import net.micode.notes.tool.SafeLog;
 import net.micode.notes.model.WorkingNote.NoteSettingChangedListener;
 import net.micode.notes.tool.DataUtils;
 import net.micode.notes.tool.ResourceParser;
@@ -66,8 +79,9 @@ import net.micode.notes.widget.NoteWidgetProvider_2x;
 import net.micode.notes.widget.NoteWidgetProvider_4x;
 
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.Map;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -129,10 +143,14 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     private View mFontSizeSelector;
 
     private EditText mNoteEditor;
+    private EditText mTitleEditor;
 
     private View mNoteEditorPanel;
 
     private WorkingNote mWorkingNote;
+    private NoteEditSession mEditSession;
+    private boolean mDiscardedOnExit;
+    private static final String STATE_EDIT_SESSION = "note_edit_checkpoint";
 
     private SharedPreferences mSharedPrefs;
     private int mFontSizeId;
@@ -149,16 +167,102 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     private String mUserQuery;
     private Pattern mPattern;
 
+    private static final String STATE_DRAFT = "note_draft";
+    private static final String STATE_TAGS = "note_tags";
+    private static final String STATE_MODE = "note_mode";
+    private static final String STATE_NEW_NOTE_PROMPT = "new_note_tag_prompt";
+    private TextView mTagsView;
+    private AlertDialog mFeatureDialog;
+    private boolean mNewNoteTagPromptOpen;
+
+    /** Retain blank task slots and distinguish checklist tasks from ordinary section text. */
+    private static final class ChecklistRow {
+        final boolean checkable;
+        final boolean keepEmpty;
+
+        ChecklistRow(boolean checkable, boolean keepEmpty) {
+            this.checkable = checkable;
+            this.keepEmpty = keepEmpty;
+        }
+    }
+
+    private static final int REQUEST_ATTACHMENT = 740;
+    private AttachmentImportFragment mAttachmentImport;
+    private final TextWatcher mCountWatcher = new TextWatcher() {
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+        public void onTextChanged(CharSequence s, int start, int before, int count) { scheduleWordCount(); }
+        public void afterTextChanged(Editable s) { }
+    };
+    private void scheduleWordCount() {
+        View count = findViewById(R.id.note_word_count);
+        if (count != null) { count.removeCallbacks(mUpdateWordCount); count.post(mUpdateWordCount); }
+    }
+    private final Runnable mUpdateWordCount = () -> {
+        if (mTitleEditor == null || mNoteEditor == null || mWorkingNote == null) { return; }
+        int count = NoteWordCount.count(mTitleEditor.getText());
+        if (mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST) {
+            for (int i = 0; i < mEditTextList.getChildCount(); i++) {
+                EditText row = (EditText) mEditTextList.getChildAt(i).findViewById(R.id.et_edit_text);
+                count += NoteWordCount.count(row.getText());
+            }
+        } else { count += NoteWordCount.count(mNoteEditor.getText()); }
+        TextView label = (TextView) findViewById(R.id.note_word_count);
+        int attachments = NoteAttachments.decode(mWorkingNote.getAttachments()).size();
+        String attachmentLabel = attachments == 0 ? ""
+                : getString(R.string.note_attachment_count, attachments) + "    ";
+        label.setText(attachmentLabel + getString(R.string.note_word_count, count));
+        label.setContentDescription(attachmentLabel + getString(R.string.note_word_count_description, count));
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         this.setContentView(R.layout.note_edit);
+        DropdownMenu.bindOptionsButton(this);
 
-        if (savedInstanceState == null && !initActivityState(getIntent())) {
+        Intent initialIntent = getIntent();
+        if (savedInstanceState != null && savedInstanceState.getLong(Intent.EXTRA_UID) > 0) {
+            initialIntent = new Intent(Intent.ACTION_VIEW);
+            initialIntent.putExtra(Intent.EXTRA_UID, savedInstanceState.getLong(Intent.EXTRA_UID));
+        }
+        if (!initActivityState(initialIntent)) {
             finish();
             return;
         }
+        if (savedInstanceState != null && savedInstanceState.containsKey(STATE_DRAFT)) {
+            // Restore even an empty, unsaved draft without opening note ID zero.
+            mWorkingNote.setOnSettingStatusChangedListener(null);
+            mWorkingNote.setWorkingText(savedInstanceState.getString(STATE_DRAFT));
+            mWorkingNote.setTitle(savedInstanceState.getString("draft_title", mWorkingNote.getTitle()));
+            mWorkingNote.setAttachments(savedInstanceState.getString("draft_attachments", mWorkingNote.getAttachments()));
+            mWorkingNote.setTags(savedInstanceState.getInt(STATE_TAGS));
+            mWorkingNote.setCheckListMode(savedInstanceState.getInt(STATE_MODE));
+            mWorkingNote.setBgColorId(savedInstanceState.getInt("draft_background"));
+            mWorkingNote.setWidgetId(savedInstanceState.getInt("draft_widget_id"));
+            mWorkingNote.setWidgetType(savedInstanceState.getInt("draft_widget_type"));
+            mWorkingNote.setAlertDate(savedInstanceState.getLong("draft_alert"), false);
+            mWorkingNote.setOnSettingStatusChangedListener(this);
+        }
+        if (savedInstanceState != null && savedInstanceState.containsKey(STATE_EDIT_SESSION)) {
+            mEditSession = NoteEditSession.fromBundle(savedInstanceState.getBundle(STATE_EDIT_SESSION));
+        }
+        mAttachmentImport = (AttachmentImportFragment) getFragmentManager().findFragmentByTag("attachments");
+        if (mAttachmentImport == null) {
+            mAttachmentImport = new AttachmentImportFragment();
+            getFragmentManager().beginTransaction().add(mAttachmentImport, "attachments").commit();
+            getFragmentManager().executePendingTransactions();
+        }
         initResources();
+        mTitleEditor.addTextChangedListener(mCountWatcher);
+        mNoteEditor.addTextChangedListener(mCountWatcher);
+        scheduleWordCount();
+        mNewNoteTagPromptOpen = savedInstanceState != null
+                && savedInstanceState.getBoolean(STATE_NEW_NOTE_PROMPT);
+        if (mNewNoteTagPromptOpen || (savedInstanceState == null
+                && Intent.ACTION_INSERT_OR_EDIT.equals(getIntent().getAction())
+                && mWorkingNote.isBlankNewNote())) {
+            findViewById(R.id.note_tags).post(this::showNewNoteTagPrompt);
+        }
     }
 
     /**
@@ -168,15 +272,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onRestoreInstanceState(Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
-        if (savedInstanceState != null && savedInstanceState.containsKey(Intent.EXTRA_UID)) {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.putExtra(Intent.EXTRA_UID, savedInstanceState.getLong(Intent.EXTRA_UID));
-            if (!initActivityState(intent)) {
-                finish();
-                return;
-            }
-            Log.d(TAG, "Restoring from killed activity");
-        }
+        // The model is restored in onCreate, before view initialization.
     }
 
     private boolean initActivityState(Intent intent) {
@@ -258,6 +354,31 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             finish();
             return false;
         }
+        if (!mWorkingNote.existInDatabase()) {
+            mWorkingNote.setTags(intent.getIntExtra(Notes.INTENT_EXTRA_TAGS, 0) & NoteTags.ALL);
+        }
+        try {
+            mEditSession = mWorkingNote.beginEditSession();
+        } catch (RuntimeException error) {
+            SafeLog.error(TAG, "Read note checkpoint failed", error);
+            showToast(R.string.note_checkpoint_failed);
+            return false;
+        }
+        if (!mWorkingNote.existInDatabase() && Intent.ACTION_INSERT_OR_EDIT.equals(intent.getAction())
+                && intent.hasExtra(Notes.INTENT_EXTRA_OCR_TEXT)) {
+            String imported = intent.getStringExtra(Notes.INTENT_EXTRA_OCR_TEXT);
+            String title = intent.getStringExtra(Notes.INTENT_EXTRA_OCR_TITLE);
+            if (imported == null || imported.trim().length() == 0
+                    || imported.length() > net.micode.notes.ocr.OcrDraft.MAX_TEXT_LENGTH
+                    || (title != null && title.length() > net.micode.notes.ocr.OcrDraft.MAX_TITLE_LENGTH)) {
+                showToast(R.string.ocr_text_too_long);
+                return false;
+            }
+            // Capture the empty-note checkpoint first: discarding an imported draft creates no note.
+            mWorkingNote.setWorkingText(imported);
+            mWorkingNote.setTitle(title == null ? "" : title);
+        }
+        mDiscardedOnExit = false;
         mWorkingNote.setOnSettingStatusChangedListener(this);
         return true;
     }
@@ -265,10 +386,14 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onResume() {
         super.onResume();
-        initNoteScreen();
+        if (!isFinishing() && mNoteEditor != null) {
+            initNoteScreen();
+            consumeAttachmentResult();
+        }
     }
 
     private void initNoteScreen() {
+        mTitleEditor.setText(getHighlightQueryResult(mWorkingNote.getTitle(), mUserQuery));
         mNoteEditor.setTextAppearance(this, TextAppearanceResources
                 .getTexAppearanceResource(mFontSizeId));
         if (mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST) {
@@ -293,6 +418,9 @@ public class NoteEditActivity extends Activity implements OnClickListener,
          * is not ready
          */
         showAlertHeader();
+        updateTitleTextSize();
+        updateTagsView();
+        scheduleWordCount();
     }
 
     private void showAlertHeader() {
@@ -315,21 +443,48 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        initActivityState(intent);
+        if (mAttachmentImport != null) { mAttachmentImport.invalidate(); }
+        if (mFeatureDialog != null) {
+            mFeatureDialog.dismiss();
+        }
+        mNewNoteTagPromptOpen = false;
+        setIntent(intent);
+        if (initActivityState(intent)) {
+            initNoteScreen();
+            if (Intent.ACTION_INSERT_OR_EDIT.equals(intent.getAction())
+                    && mWorkingNote.isBlankNewNote()) {
+                showNewNoteTagPrompt();
+            }
+        }
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        if (mWorkingNote == null || mNoteEditor == null || mEditSession == null) {
+            return;
+        }
         /**
          * For new note without note id, we should firstly save it to
          * generate a id. If the editing note is not worth saving, there
          * is no id which is equivalent to create new note
          */
-        if (!mWorkingNote.existInDatabase()) {
+        if (!mDiscardedOnExit && !mWorkingNote.existInDatabase()) {
             saveNote();
         }
+        getWorkingText();
         outState.putLong(Intent.EXTRA_UID, mWorkingNote.getNoteId());
+        outState.putString(STATE_DRAFT, mWorkingNote.getContent());
+        outState.putString("draft_title", mWorkingNote.getTitle());
+        outState.putString("draft_attachments", mWorkingNote.getAttachments());
+        outState.putInt(STATE_TAGS, mWorkingNote.getTags());
+        outState.putInt(STATE_MODE, mWorkingNote.getCheckListMode());
+        outState.putInt("draft_background", mWorkingNote.getBgColorId());
+        outState.putInt("draft_widget_id", mWorkingNote.getWidgetId());
+        outState.putInt("draft_widget_type", mWorkingNote.getWidgetType());
+        outState.putLong("draft_alert", mWorkingNote.getAlertDate());
+        outState.putBoolean(STATE_NEW_NOTE_PROMPT, mNewNoteTagPromptOpen);
+        outState.putBundle(STATE_EDIT_SESSION, mEditSession.toBundle());
         Log.d(TAG, "Save working note id: " + mWorkingNote.getNoteId() + " onSaveInstanceState");
     }
 
@@ -372,6 +527,10 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         mNoteHeaderHolder.ibSetBgColor = (ImageView) findViewById(R.id.btn_set_bg_color);
         mNoteHeaderHolder.ibSetBgColor.setOnClickListener(this);
         mNoteEditor = (EditText) findViewById(R.id.note_edit_view);
+        mTagsView = (TextView) findViewById(R.id.note_tags);
+        mTitleEditor = (EditText) findViewById(R.id.note_title_input);
+        findViewById(R.id.btn_save_note).setOnClickListener(this);
+        findViewById(R.id.btn_exit_note).setOnClickListener(this);
         mNoteEditorPanel = findViewById(R.id.sv_note_edit);
         mNoteBgColorSelector = findViewById(R.id.note_bg_color_selector);
         for (int id : sBgSelectorBtnsMap.keySet()) {
@@ -400,17 +559,27 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onPause() {
         super.onPause();
-        if(saveNote()) {
+        if (mNoteEditor == null) {
+            return;
+        }
+        if (!mDiscardedOnExit && mWorkingNote != null && mNoteEditor != null && saveNote()) {
             Log.d(TAG, "Note data was saved with length:" + mWorkingNote.getContent().length());
         }
         clearSettingState();
     }
 
     private void updateWidget() {
+        updateWidget(mWorkingNote.getWidgetId(), mWorkingNote.getWidgetType());
+    }
+
+    private void updateWidget(int widgetId, int widgetType) {
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            return;
+        }
         Intent intent = new Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
-        if (mWorkingNote.getWidgetType() == Notes.TYPE_WIDGET_2X) {
+        if (widgetType == Notes.TYPE_WIDGET_2X) {
             intent.setClass(this, NoteWidgetProvider_2x.class);
-        } else if (mWorkingNote.getWidgetType() == Notes.TYPE_WIDGET_4X) {
+        } else if (widgetType == Notes.TYPE_WIDGET_4X) {
             intent.setClass(this, NoteWidgetProvider_4x.class);
         } else {
             Log.e(TAG, "Unspported widget type");
@@ -418,7 +587,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         }
 
         intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, new int[] {
-            mWorkingNote.getWidgetId()
+            widgetId
         });
 
         sendBroadcast(intent);
@@ -427,10 +596,14 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
     public void onClick(View v) {
         int id = v.getId();
-        if (id == R.id.btn_set_bg_color) {
+        if (id == R.id.btn_save_note) {
+            saveCheckpointOrShowError();
+        } else if (id == R.id.btn_exit_note) {
+            requestExit();
+        } else if (id == R.id.btn_set_bg_color) {
             mNoteBgColorSelector.setVisibility(View.VISIBLE);
             findViewById(sBgSelectorSelectionMap.get(mWorkingNote.getBgColorId())).setVisibility(
-                    -                    View.VISIBLE);
+                    View.VISIBLE);
         } else if (sBgSelectorBtnsMap.containsKey(id)) {
             findViewById(sBgSelectorSelectionMap.get(mWorkingNote.getBgColorId())).setVisibility(
                     View.GONE);
@@ -439,7 +612,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         } else if (sFontSizeBtnsMap.containsKey(id)) {
             findViewById(sFontSelectorSelectionMap.get(mFontSizeId)).setVisibility(View.GONE);
             mFontSizeId = sFontSizeBtnsMap.get(id);
-            mSharedPrefs.edit().putInt(PREFERENCE_FONT_SIZE, mFontSizeId).commit();
+            mSharedPrefs.edit().putInt(PREFERENCE_FONT_SIZE, mFontSizeId).apply();
             findViewById(sFontSelectorSelectionMap.get(mFontSizeId)).setVisibility(View.VISIBLE);
             if (mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST) {
                 getWorkingText();
@@ -448,6 +621,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
                 mNoteEditor.setTextAppearance(this,
                         TextAppearanceResources.getTexAppearanceResource(mFontSizeId));
             }
+            updateTitleTextSize();
             mFontSizeSelector.setVisibility(View.GONE);
         }
     }
@@ -457,9 +631,98 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         if(clearSettingState()) {
             return;
         }
+        requestExit();
+    }
 
-        saveNote();
-        super.onBackPressed();
+    private void requestExit() {
+        if (mAttachmentImport != null && mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return; }
+        getWorkingText();
+        if (!mEditSession.hasChanges(mWorkingNote)) {
+            finish();
+            return;
+        }
+        mFeatureDialog = new AlertDialog.Builder(this)
+                .setMessage(R.string.note_unsaved_changes)
+                .setPositiveButton(R.string.note_save_and_exit, (dialog, which) -> {
+                    if (saveCheckpointOrShowError()) {
+                        finish();
+                    }
+                })
+                .setNegativeButton(R.string.note_discard_and_exit,
+                        (dialog, which) -> discardAndExit())
+                .show();
+    }
+
+    /** Only an explicit save advances the state restored by "Exit without saving". */
+    private boolean saveCheckpointOrShowError() {
+        if (mAttachmentImport != null && mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return false; }
+        if (!saveNoteOrShowError()) {
+            return false;
+        }
+        try {
+            mEditSession = mWorkingNote.beginEditSession();
+            return true;
+        } catch (RuntimeException error) {
+            SafeLog.error(TAG, "Read saved note checkpoint failed", error);
+            showToast(R.string.note_checkpoint_failed);
+            return false;
+        }
+    }
+
+    private void discardAndExit() {
+        if (mAttachmentImport != null && mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return; }
+        if (!mWorkingNote.discardChanges(mEditSession)) {
+            showToast(R.string.note_discard_failed);
+            return;
+        }
+        // finish() invokes onPause: do not write the discarded working copy back.
+        mDiscardedOnExit = true;
+        try {
+            restoreCheckpointReminder();
+            updateWidget();
+            if (mEditSession.getWidgetId() != mWorkingNote.getWidgetId()
+                    || mEditSession.getWidgetType() != mWorkingNote.getWidgetType()) {
+                updateWidget(mEditSession.getWidgetId(), mEditSession.getWidgetType());
+            }
+        } catch (RuntimeException error) {
+            SafeLog.error(TAG, "Refresh note after discard failed", error);
+            showToast(R.string.note_discard_refresh_failed);
+        }
+        setResult(RESULT_OK);
+        finish();
+    }
+
+    private void restoreCheckpointReminder() {
+        long noteId = mWorkingNote.getNoteId();
+        if (noteId <= 0 || mWorkingNote.getAlertDate() == mEditSession.getAlertDate()) {
+            return;
+        }
+        Intent intent = new Intent(this, AlarmReceiver.class);
+        intent.setData(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, noteId));
+        PendingIntent pending = PendingIntent.getBroadcast(this, 0, intent, 0);
+        AlarmManager alarms = (AlarmManager) getSystemService(ALARM_SERVICE);
+        alarms.cancel(pending);
+        long restoredDate = mEditSession.getAlertDate();
+        if (restoredDate > System.currentTimeMillis()) {
+            alarms.set(AlarmManager.RTC_WAKEUP, restoredDate, pending);
+        } else {
+            pending.cancel();
+        }
+    }
+
+    private boolean saveNoteOrShowError() {
+        getWorkingText();
+        if (mWorkingNote.isBlankNewNote()) {
+            return true;
+        }
+        if (!mWorkingNote.hasUnsavedChanges()) {
+            return true;
+        }
+        if (saveNote()) {
+            return true;
+        }
+        Toast.makeText(this, R.string.note_save_failed, Toast.LENGTH_SHORT).show();
+        return false;
     }
 
     private boolean clearSettingState() {
@@ -507,25 +770,16 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.menu_attachments) { showAttachments(); return true; }
+        if (item.getItemId() == R.id.menu_note_tags) {
+            showTagChooser(false);
+            return true;
+        }
+        if (item.getItemId() == R.id.menu_use_template) {
+            showTemplatesForCurrentTags();
+            return true;
+        }
         switch (item.getItemId()) {
-            case R.id.menu_new_note:
-                createNewNote();
-                break;
-            case R.id.menu_delete:
-                AlertDialog.Builder builder = new AlertDialog.Builder(this);
-                builder.setTitle(getString(R.string.alert_title_delete));
-                builder.setIcon(android.R.drawable.ic_dialog_alert);
-                builder.setMessage(getString(R.string.alert_message_delete_note));
-                builder.setPositiveButton(android.R.string.ok,
-                        new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface dialog, int which) {
-                                deleteCurrentNote();
-                                finish();
-                            }
-                        });
-                builder.setNegativeButton(android.R.string.cancel, null);
-                builder.show();
-                break;
             case R.id.menu_font_size:
                 mFontSizeSelector.setVisibility(View.VISIBLE);
                 findViewById(sFontSelectorSelectionMap.get(mFontSizeId)).setVisibility(View.VISIBLE);
@@ -536,7 +790,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
                 break;
             case R.id.menu_share:
                 getWorkingText();
-                sendTo(this, mWorkingNote.getContent());
+                sendTo(this, mWorkingNote.getDisplayContent());
                 break;
             case R.id.menu_send_to_desktop:
                 sendToDesktop();
@@ -551,6 +805,231 @@ public class NoteEditActivity extends Activity implements OnClickListener,
                 break;
         }
         return true;
+    }
+
+    private void showAttachments() {
+        if (mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return; }
+        java.util.ArrayList<NoteAttachments.Entry> entries =
+                NoteAttachments.decode(mWorkingNote.getAttachments());
+        String[] names = new String[entries.size() + 1];
+        names[0] = getString(R.string.attachment_add);
+        for (int i = 0; i < entries.size(); i++) { names[i + 1] = entries.get(i).name; }
+        mFeatureDialog = new AlertDialog.Builder(this).setTitle(R.string.menu_attachments)
+                .setItems(names, (dialog, which) -> {
+                    if (which == 0) {
+                        if (entries.size() >= NoteAttachments.MAX_COUNT) {
+                            showToast(R.string.attachment_limit); return;
+                        }
+                        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                        try { startActivityForResult(pick, REQUEST_ATTACHMENT); }
+                        catch (RuntimeException error) { showToast(R.string.attachment_failed); }
+                    } else { showAttachmentActions(entries.get(which - 1)); }
+                }).setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.menu_attachments, (dialog, which) ->
+                        new AlertDialog.Builder(this).setMessage(R.string.attachment_help)
+                                .setPositiveButton(android.R.string.ok, null).show()).show();
+    }
+
+    private void showAttachmentActions(NoteAttachments.Entry entry) {
+        mFeatureDialog = new AlertDialog.Builder(this).setTitle(entry.name)
+                .setItems(new String[] {getString(R.string.attachment_open), getString(R.string.attachment_remove)},
+                        (dialog, which) -> {
+                    if (which == 0) {
+                        Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(entry.uri, entry.mime)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        view.setClipData(android.content.ClipData.newRawUri("attachment", entry.uri));
+                        openAttachment(view);
+                    } else {
+                        mFeatureDialog = new AlertDialog.Builder(this).setMessage(R.string.attachment_remove_confirm)
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                                    java.util.ArrayList<NoteAttachments.Entry> values =
+                                            NoteAttachments.decode(mWorkingNote.getAttachments());
+                                    for (int i = values.size() - 1; i >= 0; i--) {
+                                        if (values.get(i).uri.equals(entry.uri)) { values.remove(i); }
+                                    }
+                                    mWorkingNote.setAttachments(NoteAttachments.encode(values));
+                                    scheduleWordCount();
+                                }).show();
+                    }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == REQUEST_ATTACHMENT && result == RESULT_OK && data != null && data.getData() != null) {
+            if (!"content".equals(data.getData().getScheme())) { showToast(R.string.attachment_failed); return; }
+            mAttachmentImport.load(data.getData());
+        }
+    }
+
+    private void openAttachment(Intent view) {
+        java.util.ArrayList<Intent> choices = new java.util.ArrayList<>();
+        for (ResolveInfo match : getPackageManager().queryIntentActivities(view, PackageManager.MATCH_DEFAULT_ONLY)) {
+            if (match.activityInfo.exported && !getPackageName().equals(match.activityInfo.packageName)) {
+                choices.add(new Intent(view).setClassName(match.activityInfo.packageName, match.activityInfo.name));
+            }
+        }
+        if (choices.isEmpty()) { showToast(R.string.attachment_no_viewer); return; }
+        Intent chooser = Intent.createChooser(choices.remove(0), getString(R.string.attachment_open));
+        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, choices.toArray(new Intent[0]));
+        try { startActivity(chooser); }
+        catch (RuntimeException error) { showToast(R.string.attachment_no_viewer); }
+    }
+
+    public void consumeAttachmentResult() {
+        if (mAttachmentImport == null || isFinishing() || mWorkingNote == null) { return; }
+        NoteAttachments.Entry entry = mAttachmentImport.takeResult();
+        if (mAttachmentImport.takeFailure()) { showToast(R.string.attachment_failed); }
+        if (entry == null) { return; }
+        java.util.ArrayList<NoteAttachments.Entry> values =
+                NoteAttachments.decode(mWorkingNote.getAttachments());
+        for (NoteAttachments.Entry old : values) {
+            if (old.uri.equals(entry.uri)) { showToast(R.string.attachment_duplicate); return; }
+        }
+        if (values.size() >= NoteAttachments.MAX_COUNT) { showToast(R.string.attachment_limit); return; }
+        values.add(entry);
+        mWorkingNote.setAttachments(NoteAttachments.encode(values));
+        scheduleWordCount();
+        showAttachments();
+    }
+
+    private void updateTagsView() {
+        int tags = mWorkingNote.getTags();
+        mTagsView.setText(NoteTags.display(this, tags));
+        mTagsView.setVisibility(tags == 0 ? View.GONE : View.VISIBLE);
+        mTagsView.setContentDescription(mTagsView.getText());
+    }
+
+    private void updateTitleTextSize() {
+        mTitleEditor.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                mNoteEditor.getTextSize() + 2 * getResources().getDisplayMetrics().scaledDensity);
+    }
+
+    private void showNewNoteTagPrompt() {
+        if (isFinishing() || !mWorkingNote.isBlankNewNote()) {
+            return;
+        }
+        if (mFeatureDialog != null && mFeatureDialog.isShowing()) {
+            return;
+        }
+        // Each new note starts this flow once; restoring an existing draft does not restart it.
+        mNewNoteTagPromptOpen = true;
+        showTagChooser(true);
+    }
+
+    private void showTagChooser(boolean firstPrompt) {
+        boolean[] checked = NoteTags.checked(mWorkingNote.getTags());
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(firstPrompt ? R.string.first_template_title : R.string.menu_note_tags)
+                .setMultiChoiceItems(NoteTags.names(this), checked,
+                        (dialog, which, selected) -> checked[which] = selected);
+        builder.setPositiveButton(firstPrompt ? R.string.note_creation_next : android.R.string.ok,
+                (dialog, which) -> {
+                    mNewNoteTagPromptOpen = false;
+                    mWorkingNote.setTags(NoteTags.fromChecked(checked));
+                    updateTagsView();
+                    if (firstPrompt && !NoteTemplate.forTags(mWorkingNote.getTags()).isEmpty()) {
+                        // No tags or no matching templates: continue with the empty editor.
+                        showTemplates(mWorkingNote.getTags(), true);
+                    }
+                });
+        if (firstPrompt) {
+            builder.setNegativeButton(android.R.string.cancel, (dialog, which) -> {
+                mNewNoteTagPromptOpen = false;
+            });
+            builder.setOnCancelListener(dialog -> mNewNoteTagPromptOpen = false);
+        } else {
+            builder.setNegativeButton(android.R.string.cancel, null);
+        }
+        mFeatureDialog = builder.show();
+    }
+
+    private void showTemplatesForCurrentTags() {
+        if (mWorkingNote.getTags() == 0) {
+            mFeatureDialog = new AlertDialog.Builder(this)
+                    .setTitle(R.string.template_choose_tag)
+                    .setItems(NoteTags.names(this),
+                            (dialog, which) -> showTemplates(1 << which))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        } else {
+            showTemplates(mWorkingNote.getTags());
+        }
+    }
+
+    private void showTemplates(int tags) {
+        showTemplates(tags, false);
+    }
+
+    private void showTemplates(int tags, boolean creatingNote) {
+        List<NoteTemplate> templates = NoteTemplate.forTags(tags);
+        if (templates.isEmpty()) {
+            showToast(R.string.template_none);
+            return;
+        }
+        String[] titles = new String[templates.size()];
+        for (int i = 0; i < titles.length; i++) {
+            NoteTemplate template = templates.get(i);
+            titles[i] = NoteTags.display(this, template.getTag()) + " · "
+                    + template.getTitle(this);
+        }
+        mFeatureDialog = new AlertDialog.Builder(this)
+                .setTitle(creatingNote ? R.string.choose_template : R.string.menu_use_template)
+                .setItems(titles, (dialog, which) -> requestTemplate(templates.get(which)))
+                .setNegativeButton(creatingNote ? R.string.blank_note : android.R.string.cancel, null)
+                .show();
+    }
+
+    private void requestTemplate(NoteTemplate template) {
+        getWorkingText();
+        if (TextUtils.isEmpty(mWorkingNote.getContent())
+                || mWorkingNote.getContent().trim().length() == 0) {
+            applyTemplate(template, false);
+            return;
+        }
+        mFeatureDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.menu_use_template)
+                .setMessage(R.string.template_existing_content)
+                .setPositiveButton(R.string.template_append,
+                        (dialog, which) -> applyTemplate(template, true))
+                .setNeutralButton(R.string.template_replace, (dialog, which) -> {
+                    mFeatureDialog = new AlertDialog.Builder(this)
+                            .setMessage(R.string.template_replace_confirm)
+                            .setPositiveButton(android.R.string.ok,
+                                    (confirmation, button) -> applyTemplate(template, false))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void applyTemplate(NoteTemplate template, boolean append) {
+        getWorkingText();
+        String original = mWorkingNote.getContent();
+        String body = template.getBody(this);
+        boolean keepOriginal = append && !TextUtils.isEmpty(original);
+        boolean checklist = template.isChecklist() || (keepOriginal
+                && mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST);
+        // Mode listeners read the old view. Assign the new content after they complete.
+        mWorkingNote.setCheckListMode(checklist ? TextNote.MODE_CHECK_LIST : 0);
+        mWorkingNote.setWorkingText(keepOriginal ? original + "\n\n" + body : body);
+        mWorkingNote.setTags(mWorkingNote.getTags() | template.getTag());
+        mUserQuery = null;
+        initNoteScreen();
+    }
+
+    @Override
+    protected void onDestroy() {
+        View counter = findViewById(R.id.note_word_count);
+        if (counter != null) { counter.removeCallbacks(mUpdateWordCount); }
+        if (mFeatureDialog != null) {
+            mFeatureDialog.dismiss();
+        }
+        super.onDestroy();
     }
 
     private void setReminder() {
@@ -572,44 +1051,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         intent.putExtra(Intent.EXTRA_TEXT, info);
         intent.setType("text/plain");
         context.startActivity(intent);
-    }
-
-    private void createNewNote() {
-        // Firstly, save current editing notes
-        saveNote();
-
-        // For safety, start a new NoteEditActivity
-        finish();
-        Intent intent = new Intent(this, NoteEditActivity.class);
-        intent.setAction(Intent.ACTION_INSERT_OR_EDIT);
-        intent.putExtra(Notes.INTENT_EXTRA_FOLDER_ID, mWorkingNote.getFolderId());
-        startActivity(intent);
-    }
-
-    private void deleteCurrentNote() {
-        if (mWorkingNote.existInDatabase()) {
-            HashSet<Long> ids = new HashSet<Long>();
-            long id = mWorkingNote.getNoteId();
-            if (id != Notes.ID_ROOT_FOLDER) {
-                ids.add(id);
-            } else {
-                Log.d(TAG, "Wrong note id, should not happen");
-            }
-            if (!isSyncMode()) {
-                if (!DataUtils.batchDeleteNotes(getContentResolver(), ids)) {
-                    Log.e(TAG, "Delete Note error");
-                }
-            } else {
-                if (!DataUtils.batchMoveToFolder(getContentResolver(), ids, Notes.ID_TRASH_FOLER)) {
-                    Log.e(TAG, "Move notes to trash folder error, should not happens");
-                }
-            }
-        }
-        mWorkingNote.markDeleted(true);
-    }
-
-    private boolean isSyncMode() {
-        return NotesPreferenceActivity.getSyncAccountName(this).trim().length() > 0;
     }
 
     public void onClockAlertChanged(long date, boolean set) {
@@ -693,11 +1134,17 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
     private void switchToListMode(String text) {
         mEditTextList.removeAllViews();
-        String[] items = text.split("\n");
+        String value = text == null ? "" : text;
+        String[] items = value.split("\n", -1);
+        boolean marked = value.contains(TAG_UNCHECKED) || value.contains(TAG_CHECKED);
         int index = 0;
-        for (String item : items) {
-            if(!TextUtils.isEmpty(item)) {
-                mEditTextList.addView(getListItem(item, index));
+        for (int i = 0; i < items.length; i++) {
+            String item = items[i];
+            boolean blankField = marked && TextUtils.isEmpty(item) && i < items.length - 1;
+            if (!TextUtils.isEmpty(item) || blankField) {
+                boolean task = item.startsWith(TAG_UNCHECKED) || item.startsWith(TAG_CHECKED);
+                mEditTextList.addView(getListItem(item, index, !marked || task,
+                        task || blankField));
                 index++;
             }
         }
@@ -711,25 +1158,31 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     private Spannable getHighlightQueryResult(String fullText, String userQuery) {
         SpannableString spannable = new SpannableString(fullText == null ? "" : fullText);
         if (!TextUtils.isEmpty(userQuery)) {
-            mPattern = Pattern.compile(userQuery);
-            Matcher m = mPattern.matcher(fullText);
-            int start = 0;
-            while (m.find(start)) {
+            mPattern = Pattern.compile(Pattern.quote(userQuery), Pattern.CASE_INSENSITIVE);
+            Matcher m = mPattern.matcher(spannable);
+            while (m.find()) {
                 spannable.setSpan(
                         new BackgroundColorSpan(this.getResources().getColor(
                                 R.color.user_query_highlight)), m.start(), m.end(),
                         Spannable.SPAN_INCLUSIVE_EXCLUSIVE);
-                start = m.end();
             }
         }
         return spannable;
     }
 
     private View getListItem(String item, int index) {
-        View view = LayoutInflater.from(this).inflate(R.layout.note_edit_list_item, null);
+        return getListItem(item, index, true, false);
+    }
+
+    private View getListItem(String item, int index, boolean checkable, boolean keepEmpty) {
+        View view = LayoutInflater.from(this).inflate(R.layout.note_edit_list_item,
+                mEditTextList, false);
+        view.setTag(new ChecklistRow(checkable, keepEmpty));
         final NoteEditText edit = (NoteEditText) view.findViewById(R.id.et_edit_text);
+        edit.setSaveEnabled(false);
         edit.setTextAppearance(this, TextAppearanceResources.getTexAppearanceResource(mFontSizeId));
         CheckBox cb = ((CheckBox) view.findViewById(R.id.cb_edit_item));
+        cb.setSaveEnabled(false);
         cb.setOnCheckedChangeListener(new OnCheckedChangeListener() {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 if (isChecked) {
@@ -750,22 +1203,37 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             item = item.substring(TAG_UNCHECKED.length(), item.length()).trim();
         }
 
+        edit.addTextChangedListener(mCountWatcher);
         edit.setOnTextViewChangeListener(this);
         edit.setIndex(index);
         edit.setText(getHighlightQueryResult(item, mUserQuery));
+        cb.setVisibility(checkable && (keepEmpty || !TextUtils.isEmpty(item))
+                ? View.VISIBLE : View.GONE);
+        edit.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+
+            public void onTextChanged(CharSequence text, int start, int before, int count) {
+                cb.setVisibility(checkable && (keepEmpty || text.length() > 0)
+                        ? View.VISIBLE : View.GONE);
+            }
+
+            public void afterTextChanged(Editable text) { }
+        });
         return view;
     }
 
     public void onTextChange(int index, boolean hasText) {
+        scheduleWordCount();
         if (index >= mEditTextList.getChildCount()) {
             Log.e(TAG, "Wrong index, should not happen");
             return;
         }
-        if(hasText) {
-            mEditTextList.getChildAt(index).findViewById(R.id.cb_edit_item).setVisibility(View.VISIBLE);
-        } else {
-            mEditTextList.getChildAt(index).findViewById(R.id.cb_edit_item).setVisibility(View.GONE);
-        }
+        View row = mEditTextList.getChildAt(index);
+        ChecklistRow state = (ChecklistRow) row.getTag();
+        EditText text = (EditText) row.findViewById(R.id.et_edit_text);
+        row.findViewById(R.id.cb_edit_item).setVisibility(
+                state.checkable && (text.length() > 0 || state.keepEmpty)
+                        ? View.VISIBLE : View.GONE);
     }
 
     public void onCheckListModeChanged(int oldMode, int newMode) {
@@ -783,14 +1251,18 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     }
 
     private boolean getWorkingText() {
+        mWorkingNote.setTitle(mTitleEditor.getText().toString());
         boolean hasChecked = false;
         if (mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST) {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < mEditTextList.getChildCount(); i++) {
                 View view = mEditTextList.getChildAt(i);
                 NoteEditText edit = (NoteEditText) view.findViewById(R.id.et_edit_text);
-                if (!TextUtils.isEmpty(edit.getText())) {
-                    if (((CheckBox) view.findViewById(R.id.cb_edit_item)).isChecked()) {
+                ChecklistRow row = (ChecklistRow) view.getTag();
+                if (!TextUtils.isEmpty(edit.getText()) || row.keepEmpty) {
+                    if (!row.checkable) {
+                        sb.append(edit.getText()).append("\n");
+                    } else if (((CheckBox) view.findViewById(R.id.cb_edit_item)).isChecked()) {
                         sb.append(TAG_CHECKED).append(" ").append(edit.getText()).append("\n");
                         hasChecked = true;
                     } else {
@@ -822,43 +1294,110 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     }
 
     private void sendToDesktop() {
-        /**
-         * Before send message to home, we should make sure that current
-         * editing note is exists in databases. So, for new note, firstly
-         * save it
-         */
-        if (!mWorkingNote.existInDatabase()) {
-            saveNote();
+        getWorkingText();
+        String content = mWorkingNote.getDisplayContent();
+        if (TextUtils.isEmpty(content) || content.trim().length() == 0) {
+            showToast(R.string.error_note_empty_for_send_to_desktop);
+            return;
+        }
+        if (!saveNoteOrShowError()) {
+            return;
         }
 
-        if (mWorkingNote.getNoteId() > 0) {
-            Intent sender = new Intent();
-            Intent shortcutIntent = new Intent(this, NoteEditActivity.class);
-            shortcutIntent.setAction(Intent.ACTION_VIEW);
-            shortcutIntent.putExtra(Intent.EXTRA_UID, mWorkingNote.getNoteId());
-            sender.putExtra(Intent.EXTRA_SHORTCUT_INTENT, shortcutIntent);
-            sender.putExtra(Intent.EXTRA_SHORTCUT_NAME,
-                    makeShortcutIconTitle(mWorkingNote.getContent()));
-            sender.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
-                    Intent.ShortcutIconResource.fromContext(this, R.drawable.icon_app));
-            sender.putExtra("duplicate", true);
-            sender.setAction("com.android.launcher.action.INSTALL_SHORTCUT");
-            showToast(R.string.info_note_enter_desktop);
-            sendBroadcast(sender);
-        } else {
-            /**
-             * There is the condition that user has input nothing (the note is
-             * not worthy saving), we have no note id, remind the user that he
-             * should input something
-             */
-            Log.e(TAG, "Send to desktop error");
-            showToast(R.string.error_note_empty_for_send_to_desktop);
+        long noteId = mWorkingNote.getNoteId();
+        if (noteId <= 0) {
+            showToast(R.string.note_save_failed);
+            return;
         }
+        Intent shortcutIntent = new Intent(this, NotesListActivity.class);
+        shortcutIntent.setAction(NotesListActivity.ACTION_OPEN_NOTE_SHORTCUT);
+        shortcutIntent.setData(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, noteId));
+        shortcutIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        String title = makeShortcutIconTitle(content);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ShortcutManager manager = getSystemService(ShortcutManager.class);
+            if (manager != null) {
+                ShortcutInfo shortcut = new ShortcutInfo.Builder(this, "note-" + noteId)
+                        .setShortLabel(title)
+                        .setIcon(Icon.createWithResource(this, R.drawable.icon_app))
+                        .setIntent(shortcutIntent)
+                        .build();
+                if (!manager.isRequestPinShortcutSupported()) {
+                    new Thread(() -> {
+                        boolean published = false;
+                        try {
+                            published = manager.addDynamicShortcuts(
+                                    Collections.singletonList(shortcut));
+                        } catch (RuntimeException e) {
+                            Log.e(TAG, "Shortcut publish failed: "
+                                    + e.getClass().getSimpleName());
+                        }
+                        final boolean available = published;
+                        runOnUiThread(() -> showUnsupportedShortcutDialog(available));
+                    }).start();
+                    return;
+                }
+                new Thread(() -> {
+                    try {
+                        boolean requested = manager.requestPinShortcut(shortcut, null);
+                        runOnUiThread(() -> {
+                            if (requested) {
+                                showToast(R.string.info_shortcut_requested);
+                            } else {
+                                showUnsupportedShortcutDialog(false);
+                            }
+                        });
+                    } catch (RuntimeException e) {
+                        Log.e(TAG, "Shortcut request failed: " + e.getClass().getSimpleName());
+                        runOnUiThread(() -> showToast(R.string.error_shortcut_failed));
+                    }
+                }).start();
+                return;
+            }
+            showUnsupportedShortcutDialog(false);
+            return;
+        }
+        showToast(sendLegacyShortcut(shortcutIntent, title)
+                ? R.string.info_shortcut_requested : R.string.error_shortcut_unsupported);
+    }
+
+    private void showUnsupportedShortcutDialog(boolean manualShortcutAvailable) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.error_shortcut_unsupported)
+                .setMessage(manualShortcutAvailable ? R.string.shortcut_manual_alternative
+                        : R.string.shortcut_widget_alternative)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private boolean sendLegacyShortcut(Intent shortcutIntent, String title) {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo launcher = getPackageManager().resolveActivity(home,
+                PackageManager.MATCH_DEFAULT_ONLY);
+        if (launcher == null || launcher.activityInfo == null) {
+            return false;
+        }
+        Intent sender = new Intent("com.android.launcher.action.INSTALL_SHORTCUT");
+        sender.setPackage(launcher.activityInfo.packageName);
+        if (getPackageManager().queryBroadcastReceivers(sender, 0).isEmpty()) {
+            return false;
+        }
+        sender.putExtra(Intent.EXTRA_SHORTCUT_INTENT, shortcutIntent);
+        sender.putExtra(Intent.EXTRA_SHORTCUT_NAME, title);
+        sender.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE,
+                Intent.ShortcutIconResource.fromContext(this, R.drawable.icon_app));
+        sender.putExtra("duplicate", false);
+        sendBroadcast(sender);
+        return true;
     }
 
     private String makeShortcutIconTitle(String content) {
-        content = content.replace(TAG_CHECKED, "");
-        content = content.replace(TAG_UNCHECKED, "");
+        content = content.replace(TAG_CHECKED, "").replace(TAG_UNCHECKED, "")
+                .replace('\n', ' ').trim();
+        if (content.length() == 0) {
+            return getString(R.string.app_name);
+        }
         return content.length() > SHORTCUT_ICON_TITLE_MAX_LEN ? content.substring(0,
                 SHORTCUT_ICON_TITLE_MAX_LEN) : content;
     }

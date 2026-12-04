@@ -18,11 +18,13 @@
 package net.micode.notes.gtask.remote;
 
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.AsyncTask;
+import android.os.Build;
 
 import net.micode.notes.R;
 import net.micode.notes.ui.NotesListActivity;
@@ -32,21 +34,26 @@ import net.micode.notes.ui.NotesPreferenceActivity;
 public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
 
     private static int GTASK_SYNC_NOTIFICATION_ID = 5234235;
+    private static final String SYNC_CHANNEL_ID = "gtask_sync";
 
     public interface OnCompleteListener {
         void onComplete();
     }
 
-    private Context mContext;
+    private android.app.Application mContext;
+
+    private final java.lang.ref.WeakReference<GTaskSyncService> mService;
 
     private NotificationManager mNotifiManager;
 
     private GTaskManager mTaskManager;
 
     private OnCompleteListener mOnCompleteListener;
+    private volatile boolean mCancelRequested;
 
     public GTaskASyncTask(Context context, OnCompleteListener listener) {
-        mContext = context;
+        mContext = (android.app.Application) context.getApplicationContext();
+        mService = new java.lang.ref.WeakReference<>(context instanceof GTaskSyncService ? (GTaskSyncService) context : null);
         mOnCompleteListener = listener;
         mNotifiManager = (NotificationManager) mContext
                 .getSystemService(Context.NOTIFICATION_SERVICE);
@@ -54,8 +61,11 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
     }
 
     public void cancelSync() {
+        mCancelRequested = true;
         mTaskManager.cancelSync();
     }
+
+    boolean isCancellationRequested() { return mCancelRequested; }
 
     public void publishProgess(String message) {
         publishProgress(new String[] {
@@ -64,26 +74,38 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
     }
 
     private void showNotification(int tickerId, String content) {
-        Notification notification = new Notification(R.drawable.notification, mContext
-                .getString(tickerId), System.currentTimeMillis());
-        notification.defaults = Notification.DEFAULT_LIGHTS;
-        notification.flags = Notification.FLAG_AUTO_CANCEL;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            mNotifiManager.createNotificationChannel(new NotificationChannel(SYNC_CHANNEL_ID,
+                    mContext.getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW));
+        }
+        int pendingIntentFlags = PendingIntent.FLAG_IMMUTABLE;
         PendingIntent pendingIntent;
         if (tickerId != R.string.ticker_success) {
             pendingIntent = PendingIntent.getActivity(mContext, 0, new Intent(mContext,
-                    NotesPreferenceActivity.class), 0);
+                    NotesPreferenceActivity.class), pendingIntentFlags);
 
         } else {
             pendingIntent = PendingIntent.getActivity(mContext, 0, new Intent(mContext,
-                    NotesListActivity.class), 0);
+                    NotesListActivity.class), pendingIntentFlags);
         }
-        notification.setLatestEventInfo(mContext, mContext.getString(R.string.app_name), content,
-                pendingIntent);
+        Notification.Builder builder = new Notification.Builder(mContext)
+                .setSmallIcon(R.drawable.notification)
+                .setTicker(mContext.getString(tickerId))
+                .setContentTitle(mContext.getString(R.string.app_name))
+                .setContentText(content)
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .setDefaults(Notification.DEFAULT_LIGHTS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder.setChannelId(SYNC_CHANNEL_ID);
+        }
+        Notification notification = builder.build();
         mNotifiManager.notify(GTASK_SYNC_NOTIFICATION_ID, notification);
     }
 
     @Override
     protected Integer doInBackground(Void... unused) {
+        if (mCancelRequested) { return GTaskManager.STATE_SYNC_CANCELLED; }
         publishProgess(mContext.getString(R.string.sync_progress_login, NotesPreferenceActivity
                 .getSyncAccountName(mContext)));
         return mTaskManager.sync(mContext, this);
@@ -91,14 +113,19 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
 
     @Override
     protected void onProgressUpdate(String... progress) {
+        GTaskSyncService service = mService.get();
+        if (service == null || !service.isCurrentSyncOwner()) { return; }
         showNotification(R.string.ticker_syncing, progress[0]);
-        if (mContext instanceof GTaskSyncService) {
-            ((GTaskSyncService) mContext).sendBroadcast(progress[0]);
-        }
+        service.sendBroadcast(progress[0]);
     }
 
     @Override
     protected void onPostExecute(Integer result) {
+        GTaskSyncService service = mService.get();
+        if (service == null || !service.isCurrentSyncOwner()) {
+            if (mOnCompleteListener != null) { mOnCompleteListener.onComplete(); }
+            return;
+        }
         if (result == GTaskManager.STATE_SUCCESS) {
             showNotification(R.string.ticker_success, mContext.getString(
                     R.string.success_sync_account, mTaskManager.getSyncAccount()));
@@ -112,12 +139,7 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
                     .getString(R.string.error_sync_cancelled));
         }
         if (mOnCompleteListener != null) {
-            new Thread(new Runnable() {
-
-                public void run() {
-                    mOnCompleteListener.onComplete();
-                }
-            }).start();
+            mOnCompleteListener.onComplete();
         }
     }
 }

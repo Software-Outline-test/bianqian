@@ -18,6 +18,7 @@ package net.micode.notes.data;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.util.Log;
@@ -30,7 +31,7 @@ import net.micode.notes.data.Notes.NoteColumns;
 public class NotesDatabaseHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "note.db";
 
-    private static final int DB_VERSION = 4;
+    private static final int DB_VERSION = 9;
 
     public interface TABLE {
         public static final String NOTE = "note";
@@ -60,7 +61,14 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
             NoteColumns.LOCAL_MODIFIED + " INTEGER NOT NULL DEFAULT 0," +
             NoteColumns.ORIGIN_PARENT_ID + " INTEGER NOT NULL DEFAULT 0," +
             NoteColumns.GTASK_ID + " TEXT NOT NULL DEFAULT ''," +
-            NoteColumns.VERSION + " INTEGER NOT NULL DEFAULT 0" +
+            NoteColumns.VERSION + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.TAGS + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.RECYCLED_DATE + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.RECYCLE_PARENT_ID + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.RECYCLE_GROUP + " TEXT NOT NULL DEFAULT ''," +
+            NoteColumns.TITLE + " TEXT NOT NULL DEFAULT ''," +
+            NoteColumns.PINNED + " INTEGER NOT NULL DEFAULT 0," +
+            NoteColumns.ATTACHMENTS + " TEXT NOT NULL DEFAULT '[]'" +
         ")";
 
     private static final String CREATE_DATA_TABLE_SQL =
@@ -243,7 +251,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
          */
         values.put(NoteColumns.ID, Notes.ID_CALL_RECORD_FOLDER);
         values.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
-        db.insert(TABLE.NOTE, null, values);
+        db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
 
         /**
          * root folder which is default folder
@@ -251,7 +259,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         values.clear();
         values.put(NoteColumns.ID, Notes.ID_ROOT_FOLDER);
         values.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
-        db.insert(TABLE.NOTE, null, values);
+        db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
 
         /**
          * temporary folder which is used for moving note
@@ -259,7 +267,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         values.clear();
         values.put(NoteColumns.ID, Notes.ID_TEMPARAY_FOLDER);
         values.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
-        db.insert(TABLE.NOTE, null, values);
+        db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
 
         /**
          * create trash folder
@@ -267,7 +275,11 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         values.clear();
         values.put(NoteColumns.ID, Notes.ID_TRASH_FOLER);
         values.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
-        db.insert(TABLE.NOTE, null, values);
+        db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
+        values.clear();
+        values.put(NoteColumns.ID, Notes.ID_RECYCLE_FOLDER);
+        values.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
+        db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
     public void createDataTable(SQLiteDatabase db) {
@@ -298,46 +310,127 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         createNoteTable(db);
         createDataTable(db);
+        createIdAllocator(db);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        boolean reCreateTriggers = false;
-        boolean skipV2 = false;
-
-        if (oldVersion == 1) {
-            upgradeToV2(db);
-            skipV2 = true; // this upgrade including the upgrade from v2 to v3
-            oldVersion++;
+        for (int version = oldVersion; version < newVersion; version++) {
+            switch (version) {
+                case 1:
+                    upgradeToV2(db);
+                    break;
+                case 2:
+                    upgradeToV3(db);
+                    break;
+                case 3:
+                    upgradeToV4(db);
+                    break;
+                case 4:
+                    // Additive migration: existing notes, IDs and content are preserved.
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.TAGS,
+                            "INTEGER NOT NULL DEFAULT 0");
+                    break;
+                case 5:
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.RECYCLED_DATE,
+                            "INTEGER NOT NULL DEFAULT 0");
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.RECYCLE_PARENT_ID,
+                            "INTEGER NOT NULL DEFAULT 0");
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.RECYCLE_GROUP,
+                            "TEXT NOT NULL DEFAULT ''");
+                    ContentValues recycle = new ContentValues();
+                    recycle.put(NoteColumns.ID, Notes.ID_RECYCLE_FOLDER);
+                    recycle.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
+                    db.insertWithOnConflict(TABLE.NOTE, null, recycle,
+                            SQLiteDatabase.CONFLICT_IGNORE);
+                    break;
+                case 6:
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.TITLE, "TEXT NOT NULL DEFAULT ''");
+                    break;
+                case 7:
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.PINNED, "INTEGER NOT NULL DEFAULT 0");
+                    break;
+                case 8:
+                    ensureColumn(db, TABLE.NOTE, NoteColumns.ATTACHMENTS, "TEXT NOT NULL DEFAULT '[]'");
+                    break;
+                default:
+                    throw new IllegalStateException("Unsupported notes database version " + version);
+            }
         }
+        reCreateNoteTableTriggers(db);
+        reCreateDataTableTriggers(db);
+        db.execSQL(CREATE_DATA_NOTE_ID_INDEX_SQL);
+        createIdAllocator(db);
+    }
 
-        if (oldVersion == 2 && !skipV2) {
-            upgradeToV3(db);
-            reCreateTriggers = true;
-            oldVersion++;
-        }
+    private void createIdAllocator(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS note_id_allocator (singleton INTEGER PRIMARY KEY,"
+                + " last_id INTEGER NOT NULL)");
+        db.execSQL("INSERT OR IGNORE INTO note_id_allocator(singleton,last_id)"
+                + " SELECT 1,MAX(0,COALESCE(MAX(_id),0)) FROM note");
+    }
 
-        if (oldVersion == 3) {
-            upgradeToV4(db);
-            oldVersion++;
-        }
-
-        if (reCreateTriggers) {
-            reCreateNoteTableTriggers(db);
-            reCreateDataTableTriggers(db);
-        }
-
-        if (oldVersion != newVersion) {
-            throw new IllegalStateException("Upgrade notes database to version " + newVersion
-                    + "fails");
+    /** Permanent deletion must not make an old folder ID or shortcut refer to a new note. */
+    public long insertNote(SQLiteDatabase db, ContentValues original) {
+        db.beginTransaction();
+        try {
+            ContentValues values = new ContentValues(original);
+            if (!values.containsKey(NoteColumns.ID)) {
+                try (Cursor cursor = db.rawQuery("SELECT MAX(last_id,"
+                        + "(SELECT COALESCE(MAX(_id),0) FROM note))"
+                        + " FROM note_id_allocator WHERE singleton=1", null)) {
+                    if (!cursor.moveToFirst() || cursor.getLong(0) == Long.MAX_VALUE) {
+                        throw new IllegalStateException("No note identifiers available");
+                    }
+                    values.put(NoteColumns.ID, cursor.getLong(0) + 1);
+                }
+            }
+            long id = db.insert(TABLE.NOTE, null, values);
+            if (id > 0) {
+                db.execSQL("UPDATE note_id_allocator SET last_id=MAX(last_id,?) WHERE singleton=1",
+                        new Object[] {id});
+            }
+            db.setTransactionSuccessful();
+            return id;
+        } finally {
+            db.endTransaction();
         }
     }
 
     private void upgradeToV2(SQLiteDatabase db) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE.NOTE);
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE.DATA);
-        createNoteTable(db);
-        createDataTable(db);
+        if (!hasTable(db, TABLE.NOTE)) {
+            createNoteTable(db);
+        } else {
+            ensureColumn(db, TABLE.NOTE, NoteColumns.PARENT_ID, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.ALERTED_DATE, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.BG_COLOR_ID, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.CREATED_DATE, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.HAS_ATTACHMENT, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.MODIFIED_DATE, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.NOTES_COUNT, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.SNIPPET, "TEXT NOT NULL DEFAULT ''");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.TYPE, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.WIDGET_ID, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.WIDGET_TYPE, "INTEGER NOT NULL DEFAULT -1");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.SYNC_ID, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.LOCAL_MODIFIED, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.NOTE, NoteColumns.ORIGIN_PARENT_ID, "INTEGER NOT NULL DEFAULT 0");
+            createSystemFolder(db);
+        }
+        if (!hasTable(db, TABLE.DATA)) {
+            createDataTable(db);
+        } else {
+            ensureColumn(db, TABLE.DATA, DataColumns.MIME_TYPE, "TEXT NOT NULL DEFAULT ''");
+            ensureColumn(db, TABLE.DATA, DataColumns.NOTE_ID, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.DATA, NoteColumns.CREATED_DATE, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.DATA, NoteColumns.MODIFIED_DATE, "INTEGER NOT NULL DEFAULT 0");
+            ensureColumn(db, TABLE.DATA, DataColumns.CONTENT, "TEXT NOT NULL DEFAULT ''");
+            ensureColumn(db, TABLE.DATA, DataColumns.DATA1, "INTEGER");
+            ensureColumn(db, TABLE.DATA, DataColumns.DATA2, "INTEGER");
+            ensureColumn(db, TABLE.DATA, DataColumns.DATA3, "TEXT NOT NULL DEFAULT ''");
+            ensureColumn(db, TABLE.DATA, DataColumns.DATA4, "TEXT NOT NULL DEFAULT ''");
+            ensureColumn(db, TABLE.DATA, DataColumns.DATA5, "TEXT NOT NULL DEFAULT ''");
+        }
     }
 
     private void upgradeToV3(SQLiteDatabase db) {
@@ -346,17 +439,39 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("DROP TRIGGER IF EXISTS update_note_modified_date_on_delete");
         db.execSQL("DROP TRIGGER IF EXISTS update_note_modified_date_on_update");
         // add a column for gtask id
-        db.execSQL("ALTER TABLE " + TABLE.NOTE + " ADD COLUMN " + NoteColumns.GTASK_ID
-                + " TEXT NOT NULL DEFAULT ''");
+        ensureColumn(db, TABLE.NOTE, NoteColumns.GTASK_ID, "TEXT NOT NULL DEFAULT ''");
         // add a trash system folder
         ContentValues values = new ContentValues();
         values.put(NoteColumns.ID, Notes.ID_TRASH_FOLER);
         values.put(NoteColumns.TYPE, Notes.TYPE_SYSTEM);
-        db.insert(TABLE.NOTE, null, values);
+        db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
     private void upgradeToV4(SQLiteDatabase db) {
-        db.execSQL("ALTER TABLE " + TABLE.NOTE + " ADD COLUMN " + NoteColumns.VERSION
-                + " INTEGER NOT NULL DEFAULT 0");
+        ensureColumn(db, TABLE.NOTE, NoteColumns.VERSION, "INTEGER NOT NULL DEFAULT 0");
+    }
+
+    private boolean hasTable(SQLiteDatabase db, String table) {
+        Cursor cursor = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                new String[] { table });
+        try {
+            return cursor.moveToFirst();
+        } finally {
+            cursor.close();
+        }
+    }
+
+    private void ensureColumn(SQLiteDatabase db, String table, String column, String definition) {
+        Cursor cursor = db.rawQuery("PRAGMA table_info(" + table + ")", null);
+        try {
+            while (cursor.moveToNext()) {
+                if (column.equalsIgnoreCase(cursor.getString(1))) {
+                    return;
+                }
+            }
+        } finally {
+            cursor.close();
+        }
+        db.execSQL("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
     }
 }

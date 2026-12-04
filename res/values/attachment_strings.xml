@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_attachments">Attachments</string>
+    <string name="attachment_add">Add attachment</string>
+    <string name="attachment_open">Open</string>
+    <string name="attachment_remove">Remove attachment</string>
+    <string name="attachment_remove_confirm">Remove this attachment from the note? The original file will be kept.</string>
+    <string name="attachment_help">Attachments link to original files. Keep those files available.</string>
+    <string name="attachment_failed">Cannot access this file. Select an available document and try again.</string>
+    <string name="attachment_no_viewer">No app can open this file, or the original file is unavailable.</string>
+    <string name="attachment_limit">A note can have up to 10 attachments.</string>
+    <string name="attachment_busy">Reading attachment. Please wait.</string>
+    <string name="attachment_duplicate">This file is already attached.</string>
+    <string name="note_word_count">Characters: %1$d</string>
+    <string name="note_attachment_count">Attachments: %1$d</string>
+    <string name="note_word_count_description">Title and body character count (excluding whitespace): %1$d</string>
+</resources>

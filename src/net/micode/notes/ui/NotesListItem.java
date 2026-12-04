@@ -26,13 +26,16 @@ import android.widget.TextView;
 
 import net.micode.notes.R;
 import net.micode.notes.data.Notes;
+import net.micode.notes.model.NoteTags;
 import net.micode.notes.tool.DataUtils;
 import net.micode.notes.tool.ResourceParser.NoteItemBgResources;
 
 
 public class NotesListItem extends LinearLayout {
     private ImageView mAlert;
+    private ImageView mPin;
     private TextView mTitle;
+    private TextView mTags;
     private TextView mTime;
     private TextView mCallName;
     private NoteItemData mItemData;
@@ -42,7 +45,9 @@ public class NotesListItem extends LinearLayout {
         super(context);
         inflate(context, R.layout.note_item, this);
         mAlert = (ImageView) findViewById(R.id.iv_alert_icon);
+        mPin = (ImageView) findViewById(R.id.iv_pinned);
         mTitle = (TextView) findViewById(R.id.tv_title);
+        mTags = (TextView) findViewById(R.id.tv_note_tags);
         mTime = (TextView) findViewById(R.id.tv_time);
         mCallName = (TextView) findViewById(R.id.tv_name);
         mCheckBox = (CheckBox) findViewById(android.R.id.checkbox);
@@ -57,6 +62,7 @@ public class NotesListItem extends LinearLayout {
         }
 
         mItemData = data;
+        mPin.setVisibility(data.isPinned() ? View.VISIBLE : View.GONE);
         if (data.getId() == Notes.ID_CALL_RECORD_FOLDER) {
             mCallName.setVisibility(View.GONE);
             mAlert.setVisibility(View.VISIBLE);
@@ -95,6 +101,9 @@ public class NotesListItem extends LinearLayout {
             }
         }
         mTime.setText(DateUtils.getRelativeTimeSpanString(data.getModifiedDate()));
+        mTags.setText(NoteTags.display(context, data.getTags()));
+        mTags.setVisibility(data.getType() == Notes.TYPE_NOTE && data.getTags() != 0
+                ? View.VISIBLE : View.GONE);
 
         setBackground(data);
     }

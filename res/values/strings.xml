@@ -18,14 +18,14 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name">Notes</string>
+    <string name="note_delete_failed">Could not delete. Your note is still available. Please try again.</string>
+    <string name="note_move_failed">Could not move the selected notes. Please try again.</string>
     <string name="app_widget2x2">Notes 2x2</string>
     <string name="app_widget4x4">Notes 4x4</string>
     <string name="widget_havenot_content">No associated note found, click to create associated note.</string>
     <string name="widget_under_visit_mode">Privacy mode，can not see note content</string>
     <string name="notelist_string_info">...</string>
     <string name="notelist_menu_new">Add note</string>
-    <string name="delete_remind_time_message">Delete reminder successfully</string>
-    <string name="set_remind_time_message">Set reminder</string>
     <string name="note_alert_expired">Expired</string>
     <string name="format_date_ymd">yyyyMMdd</string>
     <string name="format_datetime_mdhm">MMMd kk:mm</string>
@@ -36,10 +36,9 @@
     <string name="note_link_web">Browse web</string>
     <string name="note_link_other">Open map</string>
     <!-- Text export file information -->
-    <string name="file_path">/MIUI/notes/</string>
-    <string name="file_name_txt_format">notes_%s.txt</string>
+    <string name="file_name_txt_format" translatable="false">notes_%s.txt</string>
     <!-- notes list string -->
-    <string name="format_folder_files_count">(%d)</string>
+    <string name="format_folder_files_count" translatable="false">(%d)</string>
     <string name="menu_create_folder">New Folder</string>
     <string name="menu_export_text">Export text</string>
     <string name="menu_sync">Sync</string>
@@ -59,9 +58,7 @@
     <string name="menu_font_super">Super</string>
     <string name="menu_list_mode">Enter check list</string>
     <string name="menu_normal_mode">Leave check list</string>
-    <string name="menu_folder_view">View folder</string>
     <string name="menu_folder_delete">Delete folder</string>
-    <string name="menu_folder_change_name">Change folder name</string>
     <string name="folder_exist">The folder %1$s exist, please rename</string>
     <string name="menu_share">Share</string>
     <string name="menu_send_to_desktop">Send to home</string>
@@ -69,21 +66,23 @@
     <string name="menu_remove_remind">Delete reminder</string>
     <string name="menu_title_select_folder">Select folder</string>
     <string name="menu_move_parent_folder">Parent folder</string>
-    <string name="info_note_enter_desktop">Note added to home</string>
-    <string name="alert_message_delete_folder">Confirm to delete folder and its notes?</string>
+    <string name="info_shortcut_requested">Shortcut request sent to the home screen</string>
+    <string name="error_shortcut_unsupported">This home screen cannot pin a note automatically</string>
+    <string name="error_shortcut_failed">Could not request a home screen shortcut</string>
+    <string name="shortcut_widget_alternative">To keep a note on this home screen, touch and hold an empty area, choose Widgets, then add a Notes widget.</string>
+    <string name="shortcut_manual_alternative">The note is available as an app shortcut. Touch and hold the Notes app icon, then drag this note to the home screen. If your launcher does not show it, add a Notes widget from the home screen instead.</string>
+    <string name="alert_message_delete_folder">Move this folder and its notes to the recycle bin?</string>
     <string name="alert_title_delete">Delete selected notes</string>
-    <string name="alert_message_delete_notes">Confirm to delete the selected %d notes?</string>
-    <string name="alert_message_delete_note">Confirm to delete this note?</string>
+    <string name="alert_message_delete_notes">Move the selected %d notes to the recycle bin?</string>
     <string name="format_move_notes_to_folder">Have moved selected %1$d notes to %2$s folder</string>
     <!-- Error information -->
-    <string name="error_sdcard_unmounted">SD card busy, not available now</string>
-    <string name="error_sdcard_export">Export failed, please check SD card</string>
+    <string name="error_sdcard_export">Could not export to the selected file</string>
+    <string name="exported_to_selected_file">Notes were exported to the selected file.</string>
     <string name="error_note_not_exist">The note is not exist</string>
     <string name="error_note_empty_for_clock">Sorry, can not set clock on empty note</string>
     <string name="error_note_empty_for_send_to_desktop">Sorry, can not send and empty note to home</string>
     <string name="success_sdcard_export">Export successful</string>
     <string name="failed_sdcard_export">Export fail</string>
-    <string name="format_exported_file_location">Export text file (%1$s) to SD (%2$s) directory</string>
     <!-- Sync -->
     <string name="ticker_syncing">Syncing notes...</string>
     <string name="ticker_success">Sync is successful</string>
@@ -101,7 +100,7 @@
     <string name="preferences_account_title">Sync account</string>
     <string name="preferences_account_summary">Sync notes with google task</string>
     <string name="preferences_last_sync_time">Last sync time %1$s</string>
-    <string name="preferences_last_sync_time_format">yyyy-MM-dd hh:mm:ss</string>
+    <string name="preferences_last_sync_time_format" translatable="false">yyyy-MM-dd hh:mm:ss</string>
     <string name="preferences_add_account">Add account</string>
     <string name="preferences_menu_change_account">Change sync account</string>
     <string name="preferences_menu_remove_account">Remove sync account</string>
@@ -116,20 +115,25 @@
     <string name="preferences_toast_success_set_accout">%1$s has been set as the sync account</string>
     <string name="preferences_bg_random_appear_title">New note background color random</string>
 
-    <string name="button_delete">Delete</string>
+    <string name="note_save">Save</string>
+    <string name="note_exit">Exit</string>
+    <string name="note_save_and_exit">Save and exit</string>
+    <string name="note_unsaved_changes">Save your changes?</string>
+    <string name="note_save_failed">Could not save the note</string>
     <string name="call_record_folder_name">Call notes</string>
     <string name="hint_foler_name">Input name</string>
 
     <string name="search_label">Searching Notes</string>
     <string name="search_hint">Search notes</string>
+    <string name="search_no_results">No matching notes</string>
+    <string name="search_failed">Search failed</string>
     <string name="search_setting_description">Text in your notes</string>
-    <string name="search">Notes</string>
     <string name="datetime_dialog_ok">set</string>
     <string name="datetime_dialog_cancel">cancel</string>
-    <plurals name="search_results_title">
-         <item quantity="one"><xliff:g id="number" example="1">%1$s</xliff:g> result for \"<xliff:g id="search" example="???">%2$s</xliff:g>\"</item>
-        <!-- Case of 0 or 2 or more results. -->
-        <item quantity="other"><xliff:g id="number" example="15">%1$s</xliff:g> results for \"<xliff:g id="search" example="???">%2$s</xliff:g>\"</item>
-    </plurals>
 
+    <string name="more_options">More options</string>
+    <string name="note_discard_and_exit">Exit without saving</string>
+    <string name="note_checkpoint_failed">Could not read the saved note. Please try again.</string>
+    <string name="note_discard_failed">Could not discard changes. Your editing content has been kept. Please try again.</string>
+    <string name="note_discard_refresh_failed">The note was restored, but its reminder or widget could not be refreshed.</string>
 </resources>

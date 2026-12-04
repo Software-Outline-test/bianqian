@@ -39,6 +39,8 @@ public class WorkingNote {
     private long mNoteId;
     // Note content
     private String mContent;
+    private String mTitle = "";
+    private String mAttachments = "[]";
     // Note mode
     private int mMode;
 
@@ -54,11 +56,11 @@ public class WorkingNote {
 
     private long mFolderId;
 
+    private int mTags;
+
     private Context mContext;
 
     private static final String TAG = "WorkingNote";
-
-    private boolean mIsDeleted;
 
     private NoteSettingChangedListener mNoteSettingStatusListener;
 
@@ -78,7 +80,9 @@ public class WorkingNote {
             NoteColumns.BG_COLOR_ID,
             NoteColumns.WIDGET_ID,
             NoteColumns.WIDGET_TYPE,
-            NoteColumns.MODIFIED_DATE
+            NoteColumns.MODIFIED_DATE,
+            NoteColumns.TAGS,
+            NoteColumns.TITLE, NoteColumns.ATTACHMENTS
     };
 
     private static final int DATA_ID_COLUMN = 0;
@@ -90,6 +94,10 @@ public class WorkingNote {
     private static final int DATA_MODE_COLUMN = 3;
 
     private static final int NOTE_PARENT_ID_COLUMN = 0;
+
+    private static final int NOTE_TAGS_COLUMN = 6;
+    private static final int NOTE_TITLE_COLUMN = 7;
+    private static final int NOTE_ATTACHMENTS_COLUMN = 8;
 
     private static final int NOTE_ALERTED_DATE_COLUMN = 1;
 
@@ -109,7 +117,6 @@ public class WorkingNote {
         mFolderId = folderId;
         mNote = new Note();
         mNoteId = 0;
-        mIsDeleted = false;
         mMode = 0;
         mWidgetType = Notes.TYPE_WIDGET_INVALIDE;
     }
@@ -119,7 +126,6 @@ public class WorkingNote {
         mContext = context;
         mNoteId = noteId;
         mFolderId = folderId;
-        mIsDeleted = false;
         mNote = new Note();
         loadNote();
     }
@@ -137,6 +143,9 @@ public class WorkingNote {
                 mWidgetType = cursor.getInt(NOTE_WIDGET_TYPE_COLUMN);
                 mAlertDate = cursor.getLong(NOTE_ALERTED_DATE_COLUMN);
                 mModifiedDate = cursor.getLong(NOTE_MODIFIED_DATE_COLUMN);
+                mTags = cursor.getInt(NOTE_TAGS_COLUMN) & NoteTags.ALL;
+                mTitle = cursor.getString(NOTE_TITLE_COLUMN);
+                mAttachments = cursor.getString(NOTE_ATTACHMENTS_COLUMN);
             }
             cursor.close();
         } else {
@@ -190,13 +199,18 @@ public class WorkingNote {
     public synchronized boolean saveNote() {
         if (isWorthSaving()) {
             if (!existInDatabase()) {
-                if ((mNoteId = Note.getNewNoteId(mContext, mFolderId)) == 0) {
+                if (mContent == null) {
+                    setWorkingText("");
+                }
+                long savedId = mNote.createNote(mContext, mFolderId);
+                if (savedId == 0) {
                     Log.e(TAG, "Create new note fail with id:" + mNoteId);
                     return false;
                 }
+                mNoteId = savedId;
+            } else if (!mNote.syncNote(mContext, mNoteId)) {
+                return false;
             }
-
-            mNote.syncNote(mContext, mNoteId);
 
             /**
              * Update widget content if there exist any widget of this note
@@ -216,8 +230,27 @@ public class WorkingNote {
         return mNoteId > 0;
     }
 
+    public NoteEditSession beginEditSession() {
+        return NoteEditSession.capture(mContext, this);
+    }
+
+    public boolean discardChanges(NoteEditSession checkpoint) {
+        return checkpoint.discard(mContext, mNoteId);
+    }
+
+    public boolean isBlankNewNote() {
+        return !existInDatabase() && "[]".equals(mAttachments) && mTitle.trim().length() == 0
+                && (mContent == null || mContent.trim().length() == 0);
+    }
+
+    /** Include setting changes as well as text, and never discard failed writes. */
+    public boolean hasUnsavedChanges() {
+        return !isBlankNewNote()
+                && (!existInDatabase() || mNote.isLocalModified());
+    }
+
     private boolean isWorthSaving() {
-        if (mIsDeleted || (!existInDatabase() && TextUtils.isEmpty(mContent))
+        if (isBlankNewNote()
                 || (existInDatabase() && !mNote.isLocalModified())) {
             return false;
         } else {
@@ -236,14 +269,6 @@ public class WorkingNote {
         }
         if (mNoteSettingStatusListener != null) {
             mNoteSettingStatusListener.onClockAlertChanged(date, set);
-        }
-    }
-
-    public void markDeleted(boolean mark) {
-        mIsDeleted = mark;
-        if (mWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
-                && mWidgetType != Notes.TYPE_WIDGET_INVALIDE && mNoteSettingStatusListener != null) {
-                mNoteSettingStatusListener.onWidgetChanged();
         }
     }
 
@@ -298,6 +323,34 @@ public class WorkingNote {
         return (mAlertDate > 0 ? true : false);
     }
 
+    public String getAttachments() { return mAttachments; }
+
+    public void setAttachments(String json) {
+        String value = NoteAttachments.encode(NoteAttachments.decode(json));
+        if (!TextUtils.equals(mAttachments, value)) {
+            mAttachments = value;
+            mNote.setNoteValue(NoteColumns.ATTACHMENTS, value);
+        }
+    }
+
+    public String getTitle() {
+        return mTitle;
+    }
+
+    public void setTitle(String title) {
+        String value = title == null ? "" : title;
+        if (!TextUtils.equals(mTitle, value)) {
+            mTitle = value;
+            mNote.setNoteValue(NoteColumns.TITLE, value);
+        }
+    }
+
+    public String getDisplayContent() {
+        String body = mContent == null ? "" : mContent;
+        return mTitle.trim().length() == 0 ? body
+                : mTitle + (body.length() == 0 ? "" : "\n\n" + body);
+    }
+
     public String getContent() {
         return mContent;
     }
@@ -328,6 +381,18 @@ public class WorkingNote {
 
     public long getNoteId() {
         return mNoteId;
+    }
+
+    public int getTags() {
+        return mTags;
+    }
+
+    public void setTags(int tags) {
+        NoteTags.validate(tags);
+        if (tags != mTags) {
+            mTags = tags;
+            mNote.setNoteValue(NoteColumns.TAGS, String.valueOf(tags));
+        }
     }
 
     public long getFolderId() {

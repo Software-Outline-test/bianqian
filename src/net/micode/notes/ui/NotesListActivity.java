@@ -18,16 +18,20 @@ package net.micode.notes.ui;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.Dialog;
+import android.app.SearchManager;
 import android.appwidget.AppWidgetManager;
 import android.content.AsyncQueryHandler;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.database.ContentObserver;
+import android.os.Handler;
+import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Bundle;
 import android.preference.PreferenceManager;
@@ -35,9 +39,8 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Log;
+import net.micode.notes.tool.SafeLog;
 import android.view.ActionMode;
-import android.view.ContextMenu;
-import android.view.ContextMenu.ContextMenuInfo;
 import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
@@ -47,7 +50,6 @@ import android.view.MenuItem.OnMenuItemClickListener;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.View.OnClickListener;
-import android.view.View.OnCreateContextMenuListener;
 import android.view.View.OnTouchListener;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AdapterView;
@@ -62,32 +64,29 @@ import android.widget.Toast;
 
 import net.micode.notes.R;
 import net.micode.notes.data.Notes;
+import net.micode.notes.model.RecycleBin;
+import net.micode.notes.tool.RecycleBinEffects;
 import net.micode.notes.data.Notes.NoteColumns;
 import net.micode.notes.gtask.remote.GTaskSyncService;
 import net.micode.notes.model.WorkingNote;
+import net.micode.notes.model.NoteTags;
+import net.micode.notes.model.NoteOrdering;
 import net.micode.notes.tool.BackupUtils;
 import net.micode.notes.tool.DataUtils;
 import net.micode.notes.tool.ResourceParser;
-import net.micode.notes.ui.NotesListAdapter.AppWidgetAttribute;
-import net.micode.notes.widget.NoteWidgetProvider_2x;
-import net.micode.notes.widget.NoteWidgetProvider_4x;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.HashSet;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 
 public class NotesListActivity extends Activity implements OnClickListener, OnItemLongClickListener {
-    private static final int FOLDER_NOTE_LIST_QUERY_TOKEN = 0;
-
+    public static final String ACTION_OPEN_NOTE_SHORTCUT =
+            "net.micode.notes.action.OPEN_NOTE_SHORTCUT";
     private static final int FOLDER_LIST_QUERY_TOKEN      = 1;
-
-    private static final int MENU_FOLDER_DELETE = 0;
-
-    private static final int MENU_FOLDER_VIEW = 1;
-
-    private static final int MENU_FOLDER_CHANGE_NAME = 2;
 
     private static final String PREFERENCE_ADD_INTRODUCTION = "net.micode.notes.introduction";
 
@@ -115,6 +114,27 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     private long mCurrentFolderId;
 
+    private int mTagFilter;
+    private Button mTagFilterButton;
+    private int mQueryGeneration;
+    private boolean mDestroyed;
+    private boolean mRecycleBusy;
+    private boolean mStarted;
+    private int mSortMode;
+    private ListQueryTask mListQueryTask;
+    private PopupMenu mItemPopup;
+    private AlertDialog mFolderDialog, mSortDialog;
+    private final Handler mListHandler = new Handler();
+    private final Runnable mReloadList = () -> {
+        if (mStarted && !mDestroyed && !mRecycleBusy) { startAsyncNotesListQuery(); }
+    };
+    private final ContentObserver mListObserver = new ContentObserver(mListHandler) {
+        @Override public void onChange(boolean selfChange) {
+            mListHandler.removeCallbacks(mReloadList);
+            mListHandler.postDelayed(mReloadList, 120);
+        }
+    };
+
     private ContentResolver mContentResolver;
 
     private ModeCallback mModeCallBack;
@@ -134,22 +154,72 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     private final static int REQUEST_CODE_OPEN_NODE = 102;
     private final static int REQUEST_CODE_NEW_NODE  = 103;
+    private final static int REQUEST_CODE_EXPORT_TEXT = 104;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.note_list);
+        DropdownMenu.bindOptionsButton(this);
+        mSortMode = NoteOrdering.load(this);
         initResources();
+        if (savedInstanceState != null) {
+            mTagFilter = savedInstanceState.getInt("tag_filter") & NoteTags.ALL;
+        }
+        updateTagFilterButton();
 
         /**
          * Insert an introduction when user firstly use this application
          */
         setAppInfoFromRawRes();
+        if (savedInstanceState == null) {
+            openNoteFromShortcut(getIntent());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openNoteFromShortcut(intent);
+    }
+
+    private void openNoteFromShortcut(Intent intent) {
+        if (intent == null || !ACTION_OPEN_NOTE_SHORTCUT.equals(intent.getAction())) {
+            return;
+        }
+        intent.setAction(Intent.ACTION_MAIN);
+        Uri uri = intent.getData();
+        if (uri == null || !"content".equals(uri.getScheme())
+                || !Notes.AUTHORITY.equals(uri.getAuthority())
+                || uri.getPathSegments().size() != 2
+                || !"note".equals(uri.getPathSegments().get(0))) {
+            return;
+        }
+        long noteId;
+        try {
+            noteId = ContentUris.parseId(uri);
+        } catch (NumberFormatException e) {
+            return;
+        }
+        if (noteId <= 0 || !DataUtils.visibleInNoteDatabase(getContentResolver(), noteId,
+                Notes.TYPE_NOTE)) {
+            Toast.makeText(this, R.string.error_note_not_exist, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent edit = new Intent(this, NoteEditActivity.class);
+        edit.setAction(Intent.ACTION_VIEW);
+        edit.putExtra(Intent.EXTRA_UID, noteId);
+        startActivityForResult(edit, REQUEST_CODE_OPEN_NODE);
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (resultCode == RESULT_OK
+        if (requestCode == REQUEST_CODE_EXPORT_TEXT) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                exportNoteToText(data.getData());
+            }
+        } else if (resultCode == RESULT_OK
                 && (requestCode == REQUEST_CODE_OPEN_NODE || requestCode == REQUEST_CODE_NEW_NODE)) {
             mNotesListAdapter.changeCursor(null);
         } else {
@@ -177,7 +247,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     return;
                 }
             } catch (IOException e) {
-                e.printStackTrace();
+                SafeLog.error(TAG, "Operation failed", e);
                 return;
             } finally {
                 if(in != null) {
@@ -185,7 +255,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                         in.close();
                     } catch (IOException e) {
                         // TODO Auto-generated catch block
-                        e.printStackTrace();
+                        SafeLog.error(TAG, "Operation failed", e);
                     }
                 }
             }
@@ -195,7 +265,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     ResourceParser.RED);
             note.setWorkingText(sb.toString());
             if (note.saveNote()) {
-                sp.edit().putBoolean(PREFERENCE_ADD_INTRODUCTION, true).commit();
+                sp.edit().putBoolean(PREFERENCE_ADD_INTRODUCTION, true).apply();
             } else {
                 Log.e(TAG, "Save introduction note error");
                 return;
@@ -206,20 +276,35 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     @Override
     protected void onStart() {
         super.onStart();
+        mStarted = true;
+        mSortMode = NoteOrdering.load(this);
+        mContentResolver.registerContentObserver(Notes.CONTENT_NOTE_URI, true, mListObserver);
         startAsyncNotesListQuery();
+    }
+
+    @Override protected void onStop() {
+        mStarted = false;
+        mContentResolver.unregisterContentObserver(mListObserver);
+        mListHandler.removeCallbacks(mReloadList);
+        ++mQueryGeneration;
+        if (mListQueryTask != null) { mListQueryTask.cancel(false); }
+        super.onStop();
     }
 
     private void initResources() {
         mContentResolver = this.getContentResolver();
-        mBackgroundQueryHandler = new BackgroundQueryHandler(this.getContentResolver());
+        mBackgroundQueryHandler = new BackgroundQueryHandler(this);
         mCurrentFolderId = Notes.ID_ROOT_FOLDER;
         mNotesListView = (ListView) findViewById(R.id.notes_list);
         mNotesListView.addFooterView(LayoutInflater.from(this).inflate(R.layout.note_list_footer, null),
                 null, false);
         mNotesListView.setOnItemClickListener(new OnListItemClickListener());
         mNotesListView.setOnItemLongClickListener(this);
+        ((NotesListView) mNotesListView).setSecondaryClickListener(this::showItemActions);
         mNotesListAdapter = new NotesListAdapter(this);
         mNotesListView.setAdapter(mNotesListAdapter);
+        mTagFilterButton = (Button) findViewById(R.id.filter_tags);
+        mTagFilterButton.setOnClickListener(view -> showTagFilter());
         mAddNewNote = (Button) findViewById(R.id.btn_new_note);
         mAddNewNote.setOnClickListener(this);
         mAddNewNote.setOnTouchListener(new NewNoteOnTouchListener());
@@ -237,6 +322,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         private MenuItem mMoveMenu;
 
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
+            findViewById(R.id.more_options).setVisibility(View.GONE);
             getMenuInflater().inflate(R.menu.note_list_options, menu);
             menu.findItem(R.id.delete).setOnMenuItemClickListener(this);
             mMoveMenu = menu.findItem(R.id.move);
@@ -297,13 +383,18 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         }
 
         public void onDestroyActionMode(ActionMode mode) {
+            mActionMode = null;
             mNotesListAdapter.setChoiceMode(false);
+            mNotesListAdapter.notifyDataSetChanged();
             mNotesListView.setLongClickable(true);
             mAddNewNote.setVisibility(View.VISIBLE);
+            findViewById(R.id.more_options).setVisibility(View.VISIBLE);
         }
 
         public void finishActionMode() {
-            mActionMode.finish();
+            if (mActionMode != null) {
+                mActionMode.finish();
+            }
         }
 
         public void onItemCheckedStateChanged(ActionMode mode, int position, long id,
@@ -408,37 +499,174 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     };
 
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("tag_filter", mTagFilter);
+    }
+
+    private void updateTagFilterButton() {
+        mTagFilterButton.setText(mTagFilter == 0 ? getString(R.string.filter_all_tags)
+                : getString(R.string.filter_selected_tags, NoteTags.display(this, mTagFilter)));
+    }
+
+    private void showTagFilter() {
+        boolean[] checked = NoteTags.checked(mTagFilter);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.filter_tags_title)
+                .setMultiChoiceItems(NoteTags.names(this), checked,
+                        (dialog, which, selected) -> checked[which] = selected)
+                .setPositiveButton(android.R.string.ok,
+                        (dialog, which) -> applyTagFilter(NoteTags.fromChecked(checked)))
+                .setNeutralButton(R.string.filter_tags_clear,
+                        (dialog, which) -> applyTagFilter(0))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void applyTagFilter(int tags) {
+        NoteTags.validate(tags);
+        mModeCallBack.finishActionMode();
+        mTagFilter = tags;
+        mCurrentFolderId = Notes.ID_ROOT_FOLDER;
+        mState = ListEditState.NOTE_LIST;
+        mTitleBar.setVisibility(View.GONE);
+        mAddNewNote.setVisibility(View.VISIBLE);
+        updateTagFilterButton();
+        startAsyncNotesListQuery();
+    }
+
     private void startAsyncNotesListQuery() {
         String selection = (mCurrentFolderId == Notes.ID_ROOT_FOLDER) ? ROOT_FOLDER_SELECTION
                 : NORMAL_SELECTION;
-        mBackgroundQueryHandler.startQuery(FOLDER_NOTE_LIST_QUERY_TOKEN, null,
-                Notes.CONTENT_NOTE_URI, NoteItemData.PROJECTION, selection, new String[] {
-                    String.valueOf(mCurrentFolderId)
-                }, NoteColumns.TYPE + " DESC," + NoteColumns.MODIFIED_DATE + " DESC");
+        selection = "(" + selection + ") AND " + RecycleBin.ACTIVE;
+        String[] arguments = { String.valueOf(mCurrentFolderId) };
+        if (mTagFilter != 0) {
+            // A category spans folders. Exclude tombstones and notes inside trashed folders.
+            selection = NoteTags.filterSelection();
+            arguments = NoteTags.filterArguments(mTagFilter);
+        }
+        mListHandler.removeCallbacks(mReloadList);
+        if (mListQueryTask != null) { mListQueryTask.cancel(false); }
+        mListQueryTask = new ListQueryTask(this, ++mQueryGeneration, selection, arguments, mSortMode);
+        mListQueryTask.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
     }
 
-    private final class BackgroundQueryHandler extends AsyncQueryHandler {
-        public BackgroundQueryHandler(ContentResolver contentResolver) {
-            super(contentResolver);
+    private static final class BackgroundQueryHandler extends AsyncQueryHandler {
+        private final WeakReference<NotesListActivity> owner;
+        BackgroundQueryHandler(NotesListActivity activity) {
+            super(activity.getContentResolver());
+            owner = new WeakReference<>(activity);
         }
+        @Override protected void onQueryComplete(int token, Object cookie, Cursor cursor) {
+            NotesListActivity activity = owner.get();
+            if (activity == null || activity.mDestroyed || !activity.mStarted || activity.isFinishing()
+                    || token != FOLDER_LIST_QUERY_TOKEN || cursor == null || cursor.getCount() == 0) {
+                if (cursor != null) { cursor.close(); }
+                return;
+            }
+            activity.showFolderListMenu(cursor);
+        }
+    }
 
-        @Override
-        protected void onQueryComplete(int token, Object cookie, Cursor cursor) {
-            switch (token) {
-                case FOLDER_NOTE_LIST_QUERY_TOKEN:
-                    mNotesListAdapter.changeCursor(cursor);
-                    break;
-                case FOLDER_LIST_QUERY_TOKEN:
-                    if (cursor != null && cursor.getCount() > 0) {
-                        showFolderListMenu(cursor);
-                    } else {
-                        Log.e(TAG, "Query folder failed");
-                    }
-                    break;
-                default:
-                    return;
+    private static final class ListQueryTask extends AsyncTask<Void, Void, Cursor> {
+        private final WeakReference<NotesListActivity> mOwner;
+        private final ContentResolver mResolver;
+        private final int mGeneration, mMode;
+        private final String mSelection;
+        private final String[] mArguments;
+        private final java.util.Locale mLocale;
+        ListQueryTask(NotesListActivity owner, int generation, String selection, String[] args, int mode) {
+            mOwner = new WeakReference<NotesListActivity>(owner);
+            mResolver = owner.mContentResolver;
+            mGeneration = generation; mSelection = selection; mArguments = args.clone(); mMode = mode;
+            mLocale = owner.getResources().getConfiguration().locale;
+        }
+        protected Cursor doInBackground(Void... unused) {
+            if (isCancelled()) { return null; }
+            try {
+                return NoteOrdering.query(mResolver, NoteItemData.PROJECTION, mSelection, mArguments, mMode, mLocale);
+            } catch (RuntimeException failure) {
+                SafeLog.error(TAG, "Load ordered notes failed", failure);
+                return null;
+            } catch (OutOfMemoryError failure) {
+                Log.e(TAG, "Insufficient memory for title sorting");
+                return null;
             }
         }
+        protected void onPostExecute(Cursor cursor) {
+            NotesListActivity owner = mOwner.get();
+            if (owner == null || owner.mDestroyed || !owner.mStarted || owner.mRecycleBusy
+                    || mGeneration != owner.mQueryGeneration) {
+                if (cursor != null) { cursor.close(); }
+                return;
+            }
+            if (cursor == null) {
+                Toast.makeText(owner, R.string.note_list_load_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            // Selection is positional in the legacy adapter; never carry it into a reordered cursor.
+            owner.mModeCallBack.finishActionMode();
+            owner.mNotesListAdapter.changeCursor(cursor);
+        }
+        protected void onCancelled(Cursor cursor) { if (cursor != null) { cursor.close(); } }
+    }
+
+    private void showItemActions(View row) {
+        if (!(row instanceof NotesListItem) || mRecycleBusy || mDestroyed) { return; }
+        NoteItemData data = ((NotesListItem) row).getItemData();
+        if (data == null || data.getId() <= 0
+                || (data.getType() != Notes.TYPE_NOTE && data.getType() != Notes.TYPE_FOLDER)) { return; }
+        mModeCallBack.finishActionMode();
+        if (mItemPopup != null) { mItemPopup.dismiss(); }
+        PopupMenu popup = new PopupMenu(this, row);
+        mItemPopup = popup;
+        popup.getMenu().add(Menu.NONE, R.id.menu_pin_note, Menu.NONE,
+                data.isPinned() ? R.string.menu_unpin_note : R.string.menu_pin_note);
+        if (data.getType() == Notes.TYPE_FOLDER) {
+            popup.getMenu().add(Menu.NONE, R.id.menu_rename_folder, Menu.NONE, R.string.menu_rename_folder);
+            popup.getMenu().add(Menu.NONE, R.id.menu_delete_folder, Menu.NONE, R.string.menu_folder_delete);
+        }
+        popup.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == R.id.menu_pin_note) { changePinned(data); return true; }
+            if (item.getItemId() == R.id.menu_rename_folder) {
+                mFocusNoteDataItem = data;
+                showCreateOrModifyFolderDialog(false);
+                return true;
+            }
+            if (item.getItemId() == R.id.menu_delete_folder) {
+                mFolderDialog = new AlertDialog.Builder(this).setTitle(R.string.alert_title_delete)
+                        .setMessage(R.string.alert_message_delete_folder)
+                        .setPositiveButton(android.R.string.ok, (dialog, which) -> deleteFolder(data.getId()))
+                        .setNegativeButton(android.R.string.cancel, null).show();
+                return true;
+            }
+            return false;
+        });
+        popup.setOnDismissListener(menu -> { if (mItemPopup == menu) { mItemPopup = null; } });
+        popup.show();
+    }
+
+    private void changePinned(NoteItemData data) {
+        if (!NoteOrdering.setPinned(mContentResolver, data.getId(), data.isPinned(), !data.isPinned())) {
+            Toast.makeText(this, R.string.pin_state_failed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        startAsyncNotesListQuery();
+    }
+
+    private void showSortDialog() {
+        mSortDialog = new AlertDialog.Builder(this).setTitle(R.string.menu_sort_notes)
+                .setSingleChoiceItems(R.array.note_sort_modes, mSortMode, (dialog, which) -> {
+                    if (!NoteOrdering.save(this, which)) {
+                        Toast.makeText(this, R.string.sort_preference_failed, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    mSortMode = which;
+                    mModeCallBack.finishActionMode();
+                    startAsyncNotesListQuery();
+                    dialog.dismiss();
+                }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void showFolderListMenu(Cursor cursor) {
@@ -448,8 +676,12 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         builder.setAdapter(adapter, new DialogInterface.OnClickListener() {
 
             public void onClick(DialogInterface dialog, int which) {
-                DataUtils.batchMoveToFolder(mContentResolver,
-                        mNotesListAdapter.getSelectedItemIds(), adapter.getItemId(which));
+                if (!DataUtils.batchMoveToFolder(mContentResolver,
+                        mNotesListAdapter.getSelectedItemIds(), adapter.getItemId(which))) {
+                    Toast.makeText(NotesListActivity.this, R.string.note_move_failed,
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 Toast.makeText(
                         NotesListActivity.this,
                         getString(R.string.format_move_notes_to_folder,
@@ -457,79 +689,90 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                                 adapter.getFolderName(NotesListActivity.this, which)),
                         Toast.LENGTH_SHORT).show();
                 mModeCallBack.finishActionMode();
+                startAsyncNotesListQuery();
             }
         });
-        builder.show();
+        builder.setOnDismissListener(dialog -> adapter.changeCursor(null));
+        mFolderDialog = builder.show();
     }
 
     private void createNewNote() {
         Intent intent = new Intent(this, NoteEditActivity.class);
         intent.setAction(Intent.ACTION_INSERT_OR_EDIT);
         intent.putExtra(Notes.INTENT_EXTRA_FOLDER_ID, mCurrentFolderId);
+        intent.putExtra(Notes.INTENT_EXTRA_TAGS, mTagFilter);
         this.startActivityForResult(intent, REQUEST_CODE_NEW_NODE);
     }
 
     private void batchDelete() {
-        new AsyncTask<Void, Void, HashSet<AppWidgetAttribute>>() {
-            protected HashSet<AppWidgetAttribute> doInBackground(Void... unused) {
-                HashSet<AppWidgetAttribute> widgets = mNotesListAdapter.getSelectedWidget();
-                if (!isSyncMode()) {
-                    // if not synced, delete notes directly
-                    if (DataUtils.batchDeleteNotes(mContentResolver, mNotesListAdapter
-                            .getSelectedItemIds())) {
-                    } else {
-                        Log.e(TAG, "Delete notes error, should not happens");
-                    }
-                } else {
-                    // in sync mode, we'll move the deleted note into the trash
-                    // folder
-                    if (!DataUtils.batchMoveToFolder(mContentResolver, mNotesListAdapter
-                            .getSelectedItemIds(), Notes.ID_TRASH_FOLER)) {
-                        Log.e(TAG, "Move notes to trash folder error, should not happens");
-                    }
-                }
-                return widgets;
-            }
-
-            @Override
-            protected void onPostExecute(HashSet<AppWidgetAttribute> widgets) {
-                if (widgets != null) {
-                    for (AppWidgetAttribute widget : widgets) {
-                        if (widget.widgetId != AppWidgetManager.INVALID_APPWIDGET_ID
-                                && widget.widgetType != Notes.TYPE_WIDGET_INVALIDE) {
-                            updateWidget(widget.widgetId, widget.widgetType);
-                        }
-                    }
-                }
-                mModeCallBack.finishActionMode();
-            }
-        }.execute();
+        recycleItems(mNotesListAdapter.getSelectedItemIds(), true);
     }
 
     private void deleteFolder(long folderId) {
-        if (folderId == Notes.ID_ROOT_FOLDER) {
-            Log.e(TAG, "Wrong folder id, should not happen " + folderId);
-            return;
-        }
-
         HashSet<Long> ids = new HashSet<Long>();
         ids.add(folderId);
-        HashSet<AppWidgetAttribute> widgets = DataUtils.getFolderNoteWidget(mContentResolver,
-                folderId);
-        if (!isSyncMode()) {
-            // if not synced, delete folder directly
-            DataUtils.batchDeleteNotes(mContentResolver, ids);
-        } else {
-            // in sync mode, we'll move the deleted folder into the trash folder
-            DataUtils.batchMoveToFolder(mContentResolver, ids, Notes.ID_TRASH_FOLER);
+        recycleItems(ids, false);
+    }
+
+    private void recycleItems(HashSet<Long> ids, boolean finishSelection) {
+        if (mRecycleBusy) {
+            return;
         }
-        if (widgets != null) {
-            for (AppWidgetAttribute widget : widgets) {
-                if (widget.widgetId != AppWidgetManager.INVALID_APPWIDGET_ID
-                        && widget.widgetType != Notes.TYPE_WIDGET_INVALIDE) {
-                    updateWidget(widget.widgetId, widget.widgetType);
-                }
+        mRecycleBusy = true;
+        new RecycleTask(this, ids, finishSelection).execute();
+    }
+
+    @Override
+    protected void onDestroy() {
+        mDestroyed = true;
+        mBackgroundQueryHandler.cancelOperation(FOLDER_LIST_QUERY_TOKEN);
+        if (mListQueryTask != null) { mListQueryTask.cancel(false); }
+        if (mItemPopup != null) { mItemPopup.dismiss(); }
+        if (mFolderDialog != null) { mFolderDialog.dismiss(); }
+        if (mSortDialog != null) { mSortDialog.dismiss(); }
+        mNotesListAdapter.changeCursor(null);
+        super.onDestroy();
+    }
+
+    private static final class RecycleTask extends AsyncTask<Void, Void, RecycleBin.Result> {
+        private final WeakReference<NotesListActivity> mOwner;
+        private final Context mContext;
+        private final ContentResolver mResolver;
+        private final HashSet<Long> mIds;
+        private final boolean mFinishSelection;
+        private boolean mEffectsOk;
+
+        RecycleTask(NotesListActivity owner, HashSet<Long> ids, boolean finishSelection) {
+            mOwner = new WeakReference<NotesListActivity>(owner);
+            mContext = owner.getApplicationContext();
+            mResolver = owner.mContentResolver;
+            mIds = new HashSet<Long>(ids);
+            mFinishSelection = finishSelection;
+        }
+
+        protected RecycleBin.Result doInBackground(Void... unused) {
+            RecycleBin.Result result = RecycleBin.trash(mResolver, mIds);
+            mEffectsOk = !result.success || RecycleBinEffects.apply(mContext, result, false);
+            return result;
+        }
+
+        protected void onPostExecute(RecycleBin.Result result) {
+            NotesListActivity owner = mOwner.get();
+            if (owner == null || owner.mDestroyed || owner.isFinishing()) {
+                return;
             }
+            owner.mRecycleBusy = false;
+            if (!result.success) {
+                Toast.makeText(owner, R.string.note_delete_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!mEffectsOk) {
+                Toast.makeText(owner, R.string.recycle_effect_failed, Toast.LENGTH_SHORT).show();
+            }
+            if (mFinishSelection) {
+                owner.mModeCallBack.finishActionMode();
+            }
+            owner.startAsyncNotesListQuery();
         }
     }
 
@@ -567,101 +810,66 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         }
     }
 
-    private void showSoftInput() {
-        InputMethodManager inputMethodManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (inputMethodManager != null) {
-            inputMethodManager.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0);
-        }
-    }
-
     private void hideSoftInput(View view) {
         InputMethodManager inputMethodManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         inputMethodManager.hideSoftInputFromWindow(view.getWindowToken(), 0);
     }
 
     private void showCreateOrModifyFolderDialog(final boolean create) {
-        final AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_edit_text, null);
-        final EditText etName = (EditText) view.findViewById(R.id.et_foler_name);
-        showSoftInput();
-        if (!create) {
-            if (mFocusNoteDataItem != null) {
-                etName.setText(mFocusNoteDataItem.getSnippet());
-                builder.setTitle(getString(R.string.menu_folder_change_name));
-            } else {
-                Log.e(TAG, "The long click data item is null");
-                return;
-            }
-        } else {
-            etName.setText("");
-            builder.setTitle(this.getString(R.string.menu_create_folder));
+        final NoteItemData target = create ? null : mFocusNoteDataItem;
+        if (!create && (target == null || target.getType() != Notes.TYPE_FOLDER || target.getId() <= 0)) {
+            return;
         }
-
-        builder.setPositiveButton(android.R.string.ok, null);
-        builder.setNegativeButton(android.R.string.cancel, new DialogInterface.OnClickListener() {
-            public void onClick(DialogInterface dialog, int which) {
-                hideSoftInput(etName);
-            }
-        });
-
-        final Dialog dialog = builder.setView(view).show();
-        final Button positive = (Button)dialog.findViewById(android.R.id.button1);
-        positive.setOnClickListener(new OnClickListener() {
-            public void onClick(View v) {
-                hideSoftInput(etName);
-                String name = etName.getText().toString();
-                if (DataUtils.checkVisibleFolderName(mContentResolver, name)) {
-                    Toast.makeText(NotesListActivity.this, getString(R.string.folder_exist, name),
-                            Toast.LENGTH_LONG).show();
-                    etName.setSelection(0, etName.length());
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_edit_text, null);
+        EditText nameInput = (EditText) view.findViewById(R.id.et_foler_name);
+        nameInput.setText(create ? "" : target.getSnippet());
+        nameInput.selectAll();
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(create ? R.string.menu_create_folder : R.string.menu_rename_folder)
+                .setView(view).setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(android.R.string.cancel, (ignored, which) -> hideSoftInput(nameInput)).create();
+        mFolderDialog = dialog;
+        dialog.show();
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        positive.setEnabled(nameInput.getText().toString().trim().length() > 0);
+        positive.setOnClickListener(button -> {
+            String name = nameInput.getText().toString().trim();
+            if (name.length() == 0) { return; }
+            try {
+                if (NoteOrdering.folderNameExists(mContentResolver, name, create ? 0 : target.getId())) {
+                    nameInput.setError(getString(R.string.folder_exist, name));
                     return;
                 }
-                if (!create) {
-                    if (!TextUtils.isEmpty(name)) {
-                        ContentValues values = new ContentValues();
-                        values.put(NoteColumns.SNIPPET, name);
-                        values.put(NoteColumns.TYPE, Notes.TYPE_FOLDER);
-                        values.put(NoteColumns.LOCAL_MODIFIED, 1);
-                        mContentResolver.update(Notes.CONTENT_NOTE_URI, values, NoteColumns.ID
-                                + "=?", new String[] {
-                            String.valueOf(mFocusNoteDataItem.getId())
-                        });
-                    }
-                } else if (!TextUtils.isEmpty(name)) {
+                boolean saved;
+                if (create) {
                     ContentValues values = new ContentValues();
                     values.put(NoteColumns.SNIPPET, name);
                     values.put(NoteColumns.TYPE, Notes.TYPE_FOLDER);
-                    mContentResolver.insert(Notes.CONTENT_NOTE_URI, values);
-                }
-                dialog.dismiss();
-            }
-        });
-
-        if (TextUtils.isEmpty(etName.getText())) {
-            positive.setEnabled(false);
-        }
-        /**
-         * When the name edit text is null, disable the positive button
-         */
-        etName.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                // TODO Auto-generated method stub
-
-            }
-
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (TextUtils.isEmpty(etName.getText())) {
-                    positive.setEnabled(false);
+                    values.put(NoteColumns.PARENT_ID, mCurrentFolderId);
+                    values.put(NoteColumns.LOCAL_MODIFIED, 1);
+                    saved = mContentResolver.insert(Notes.CONTENT_NOTE_URI, values) != null;
                 } else {
-                    positive.setEnabled(true);
+                    saved = NoteOrdering.renameFolder(mContentResolver, target.getId(), target.getSnippet(), name);
                 }
+                if (!saved) { nameInput.setError(getString(R.string.folder_save_failed)); return; }
+            } catch (RuntimeException failure) {
+                SafeLog.error(TAG, "Save folder name failed", failure);
+                nameInput.setError(getString(R.string.folder_save_failed));
+                return;
             }
-
-            public void afterTextChanged(Editable s) {
-                // TODO Auto-generated method stub
-
-            }
+            hideSoftInput(nameInput);
+            dialog.dismiss();
+            startAsyncNotesListQuery();
         });
+        nameInput.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                positive.setEnabled(s.toString().trim().length() > 0);
+            }
+            public void afterTextChanged(Editable s) { }
+        });
+        nameInput.requestFocus();
+        dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
     }
 
     @Override
@@ -688,78 +896,6 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         }
     }
 
-    private void updateWidget(int appWidgetId, int appWidgetType) {
-        Intent intent = new Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE);
-        if (appWidgetType == Notes.TYPE_WIDGET_2X) {
-            intent.setClass(this, NoteWidgetProvider_2x.class);
-        } else if (appWidgetType == Notes.TYPE_WIDGET_4X) {
-            intent.setClass(this, NoteWidgetProvider_4x.class);
-        } else {
-            Log.e(TAG, "Unspported widget type");
-            return;
-        }
-
-        intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, new int[] {
-            appWidgetId
-        });
-
-        sendBroadcast(intent);
-        setResult(RESULT_OK, intent);
-    }
-
-    private final OnCreateContextMenuListener mFolderOnCreateContextMenuListener = new OnCreateContextMenuListener() {
-        public void onCreateContextMenu(ContextMenu menu, View v, ContextMenuInfo menuInfo) {
-            if (mFocusNoteDataItem != null) {
-                menu.setHeaderTitle(mFocusNoteDataItem.getSnippet());
-                menu.add(0, MENU_FOLDER_VIEW, 0, R.string.menu_folder_view);
-                menu.add(0, MENU_FOLDER_DELETE, 0, R.string.menu_folder_delete);
-                menu.add(0, MENU_FOLDER_CHANGE_NAME, 0, R.string.menu_folder_change_name);
-            }
-        }
-    };
-
-    @Override
-    public void onContextMenuClosed(Menu menu) {
-        if (mNotesListView != null) {
-            mNotesListView.setOnCreateContextMenuListener(null);
-        }
-        super.onContextMenuClosed(menu);
-    }
-
-    @Override
-    public boolean onContextItemSelected(MenuItem item) {
-        if (mFocusNoteDataItem == null) {
-            Log.e(TAG, "The long click data item is null");
-            return false;
-        }
-        switch (item.getItemId()) {
-            case MENU_FOLDER_VIEW:
-                openFolder(mFocusNoteDataItem);
-                break;
-            case MENU_FOLDER_DELETE:
-                AlertDialog.Builder builder = new AlertDialog.Builder(this);
-                builder.setTitle(getString(R.string.alert_title_delete));
-                builder.setIcon(android.R.drawable.ic_dialog_alert);
-                builder.setMessage(getString(R.string.alert_message_delete_folder));
-                builder.setPositiveButton(android.R.string.ok,
-                        new DialogInterface.OnClickListener() {
-                            public void onClick(DialogInterface dialog, int which) {
-                                deleteFolder(mFocusNoteDataItem.getId());
-                            }
-                        });
-                builder.setNegativeButton(android.R.string.cancel, null);
-                builder.show();
-                break;
-            case MENU_FOLDER_CHANGE_NAME:
-                showCreateOrModifyFolderDialog(false);
-                break;
-            default:
-                break;
-        }
-
-        return true;
-    }
-
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         menu.clear();
@@ -775,11 +911,36 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         } else {
             Log.e(TAG, "Wrong state:" + mState);
         }
+        menu.add(Menu.NONE, R.id.menu_sort_notes, Menu.NONE, R.string.menu_sort_notes);
+        menu.add(Menu.NONE, R.id.menu_ocr_import, Menu.NONE, R.string.ocr_title);
+        MenuItem recycle = menu.add(Menu.NONE, R.id.menu_recycle_bin, Menu.NONE,
+                R.string.recycle_title);
+        try {
+            int count = RecycleBin.count(mContentResolver);
+            recycle.setTitle(getResources().getQuantityString(R.plurals.recycle_menu_count, count, count));
+        } catch (RuntimeException error) {
+            SafeLog.error(TAG, "Count recycle bin failed", error);
+        }
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.menu_sort_notes) {
+            showSortDialog();
+            return true;
+        }
+        if (item.getItemId() == R.id.menu_ocr_import) {
+            Intent intent = new Intent(this, OcrImportActivity.class);
+            intent.putExtra(Notes.INTENT_EXTRA_FOLDER_ID, mCurrentFolderId);
+            intent.putExtra(Notes.INTENT_EXTRA_TAGS, mTagFilter);
+            startActivity(intent);
+            return true;
+        }
+        if (item.getItemId() == R.id.menu_recycle_bin) {
+            startActivity(new Intent(this, RecycleBinActivity.class));
+            return true;
+        }
         switch (item.getItemId()) {
             case R.id.menu_new_folder: {
                 showCreateOrModifyFolderDialog(true);
@@ -820,50 +981,86 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     @Override
     public boolean onSearchRequested() {
-        startSearch(null, false, null /* appData */, false);
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint(R.string.search_hint);
+        new AlertDialog.Builder(this).setTitle(R.string.menu_search).setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.menu_search, (dialog, which) ->
+                        showSearchResults(input.getText().toString().trim()))
+                .show();
         return true;
     }
 
-    private void exportNoteToText() {
-        final BackupUtils backup = BackupUtils.getInstance(NotesListActivity.this);
-        new AsyncTask<Void, Void, Integer>() {
-
-            @Override
-            protected Integer doInBackground(Void... unused) {
-                return backup.exportToText();
-            }
-
-            @Override
-            protected void onPostExecute(Integer result) {
-                if (result == BackupUtils.STATE_SD_CARD_UNMOUONTED) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
-                    builder.setTitle(NotesListActivity.this
-                            .getString(R.string.failed_sdcard_export));
-                    builder.setMessage(NotesListActivity.this
-                            .getString(R.string.error_sdcard_unmounted));
-                    builder.setPositiveButton(android.R.string.ok, null);
-                    builder.show();
-                } else if (result == BackupUtils.STATE_SUCCESS) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
-                    builder.setTitle(NotesListActivity.this
-                            .getString(R.string.success_sdcard_export));
-                    builder.setMessage(NotesListActivity.this.getString(
-                            R.string.format_exported_file_location, backup
-                                    .getExportedTextFileName(), backup.getExportedTextFileDir()));
-                    builder.setPositiveButton(android.R.string.ok, null);
-                    builder.show();
-                } else if (result == BackupUtils.STATE_SYSTEM_ERROR) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
-                    builder.setTitle(NotesListActivity.this
-                            .getString(R.string.failed_sdcard_export));
-                    builder.setMessage(NotesListActivity.this
-                            .getString(R.string.error_sdcard_export));
-                    builder.setPositiveButton(android.R.string.ok, null);
-                    builder.show();
+    private void showSearchResults(final String query) {
+        if (TextUtils.isEmpty(query)) {
+            return;
+        }
+        Uri uri = Uri.parse("content://" + Notes.AUTHORITY + "/search").buildUpon()
+                .appendQueryParameter("pattern", query).build();
+        final ArrayList<Long> ids = new ArrayList<Long>();
+        final ArrayList<String> titles = new ArrayList<String>();
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null) {
+                int idColumn = cursor.getColumnIndexOrThrow(NoteColumns.ID);
+                int titleColumn = cursor.getColumnIndexOrThrow(
+                        SearchManager.SUGGEST_COLUMN_TEXT_1);
+                while (cursor.moveToNext() && ids.size() < 100) {
+                    ids.add(cursor.getLong(idColumn));
+                    titles.add(cursor.getString(titleColumn));
                 }
             }
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Search failed: " + e.getClass().getSimpleName());
+            Toast.makeText(this, R.string.search_failed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (ids.isEmpty()) {
+            Toast.makeText(this, R.string.search_no_results, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.menu_search)
+                .setItems(titles.toArray(new String[0]), (dialog, which) -> {
+                    Intent intent = new Intent(this, NoteEditActivity.class);
+                    intent.setAction(Intent.ACTION_VIEW);
+                    intent.putExtra(SearchManager.EXTRA_DATA_KEY, String.valueOf(ids.get(which)));
+                    intent.putExtra(SearchManager.USER_QUERY, query);
+                    startActivityForResult(intent, REQUEST_CODE_OPEN_NODE);
+                }).show();
+    }
 
-        }.execute();
+    private void exportNoteToText() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TITLE, getString(R.string.file_name_txt_format,
+                android.text.format.DateFormat.format(getString(R.string.format_date_ymd),
+                        System.currentTimeMillis())));
+        startActivityForResult(intent, REQUEST_CODE_EXPORT_TEXT);
+    }
+
+    private void exportNoteToText(final Uri destination) {
+        new TextExportTask(this, destination).execute();
+    }
+
+    private static final class TextExportTask extends AsyncTask<Void, Void, Integer> {
+        private final WeakReference<NotesListActivity> owner;
+        private final BackupUtils backup;
+        private final Uri destination;
+        TextExportTask(NotesListActivity activity, Uri destination) {
+            owner = new WeakReference<>(activity);
+            backup = BackupUtils.getInstance(activity.getApplicationContext());
+            this.destination = destination;
+        }
+        @Override protected Integer doInBackground(Void... unused) { return backup.exportToText(destination); }
+        @Override protected void onPostExecute(Integer result) {
+            NotesListActivity activity = owner.get();
+            if (activity == null || activity.mDestroyed || activity.isFinishing()) { return; }
+            new AlertDialog.Builder(activity)
+                    .setTitle(result == BackupUtils.STATE_SUCCESS ? R.string.success_sdcard_export : R.string.failed_sdcard_export)
+                    .setMessage(result == BackupUtils.STATE_SUCCESS ? R.string.exported_to_selected_file : R.string.error_sdcard_export)
+                    .setPositiveButton(android.R.string.ok, null).show();
+        }
     }
 
     private boolean isSyncMode() {
@@ -890,27 +1087,10 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     return;
                 }
 
-                switch (mState) {
-                    case NOTE_LIST:
-                        if (item.getType() == Notes.TYPE_FOLDER
-                                || item.getType() == Notes.TYPE_SYSTEM) {
-                            openFolder(item);
-                        } else if (item.getType() == Notes.TYPE_NOTE) {
-                            openNode(item);
-                        } else {
-                            Log.e(TAG, "Wrong note type in NOTE_LIST");
-                        }
-                        break;
-                    case SUB_FOLDER:
-                    case CALL_RECORD_FOLDER:
-                        if (item.getType() == Notes.TYPE_NOTE) {
-                            openNode(item);
-                        } else {
-                            Log.e(TAG, "Wrong note type in SUB_FOLDER");
-                        }
-                        break;
-                    default:
-                        break;
+                if (item.getType() == Notes.TYPE_FOLDER || item.getType() == Notes.TYPE_SYSTEM) {
+                    openFolder(item);
+                } else if (item.getType() == Notes.TYPE_NOTE) {
+                    openNode(item);
                 }
             }
         }
@@ -918,7 +1098,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     }
 
     private void startQueryDestinationFolders() {
-        String selection = NoteColumns.TYPE + "=? AND " + NoteColumns.PARENT_ID + "<>? AND " + NoteColumns.ID + "<>?";
+        String selection = NoteColumns.TYPE + "=? AND " + NoteColumns.PARENT_ID + "<>? AND " + NoteColumns.ID + "<>? AND " + RecycleBin.ACTIVE;
         selection = (mState == ListEditState.NOTE_LIST) ? selection:
             "(" + selection + ") OR (" + NoteColumns.ID + "=" + Notes.ID_ROOT_FOLDER + ")";
 
@@ -942,11 +1122,13 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                 if (mNotesListView.startActionMode(mModeCallBack) != null) {
                     mModeCallBack.onItemCheckedStateChanged(null, position, id, true);
                     mNotesListView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    return true;
                 } else {
                     Log.e(TAG, "startActionMode fails");
                 }
             } else if (mFocusNoteDataItem.getType() == Notes.TYPE_FOLDER) {
-                mNotesListView.setOnCreateContextMenuListener(mFolderOnCreateContextMenuListener);
+                // Folder actions belong to the secondary mouse button, never a long press.
+                return true;
             }
         }
         return false;

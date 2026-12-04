@@ -23,6 +23,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Log;
+import net.micode.notes.tool.SafeLog;
 
 import net.micode.notes.gtask.data.Node;
 import net.micode.notes.gtask.data.Task;
@@ -110,6 +111,9 @@ public class GTaskClient {
     }
 
     public boolean login(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return false;
+        }
         // we suppose that the cookie would expire after 5 minutes
         // then we need to re-login
         final long interval = 1000 * 60 * 5;
@@ -137,7 +141,7 @@ public class GTaskClient {
         }
 
         // login with custom domain if necessary
-        if (!(mAccount.name.toLowerCase().endsWith("gmail.com") || mAccount.name.toLowerCase()
+        if (!(mAccount.name.toLowerCase(java.util.Locale.ROOT).endsWith("gmail.com") || mAccount.name.toLowerCase(java.util.Locale.ROOT)
                 .endsWith("googlemail.com"))) {
             StringBuilder url = new StringBuilder(GTASK_URL).append("a/");
             int index = mAccount.name.indexOf('@') + 1;
@@ -197,7 +201,7 @@ public class GTaskClient {
             authToken = authTokenBundle.getString(AccountManager.KEY_AUTHTOKEN);
             if (invalidateToken) {
                 accountManager.invalidateAuthToken("com.google", authToken);
-                loginGoogleAccount(activity, false);
+                authToken = loginGoogleAccount(activity, false);
             }
         } catch (Exception e) {
             Log.e(TAG, "get auth token failed");
@@ -268,8 +272,7 @@ public class GTaskClient {
             JSONObject js = new JSONObject(jsString);
             mClientVersion = js.getLong("v");
         } catch (JSONException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             return false;
         } catch (Exception e) {
             // simply catch all exceptions
@@ -342,20 +345,16 @@ public class GTaskClient {
             return new JSONObject(jsString);
 
         } catch (ClientProtocolException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new NetworkFailureException("postRequest failed");
         } catch (IOException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new NetworkFailureException("postRequest failed");
         } catch (JSONException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new ActionFailureException("unable to convert response content to jsonobject");
         } catch (Exception e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new ActionFailureException("error occurs when posting request");
         }
     }
@@ -380,8 +379,7 @@ public class GTaskClient {
             task.setGid(jsResult.getString(GTaskStringUtils.GTASK_JSON_NEW_ID));
 
         } catch (JSONException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new ActionFailureException("create task: handing jsonobject failed");
         }
     }
@@ -406,8 +404,7 @@ public class GTaskClient {
             tasklist.setGid(jsResult.getString(GTaskStringUtils.GTASK_JSON_NEW_ID));
 
         } catch (JSONException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new ActionFailureException("create tasklist: handing jsonobject failed");
         }
     }
@@ -426,8 +423,7 @@ public class GTaskClient {
                 postRequest(jsPost);
                 mUpdateArray = null;
             } catch (JSONException e) {
-                Log.e(TAG, e.toString());
-                e.printStackTrace();
+                SafeLog.error(TAG, "Operation failed", e);
                 throw new ActionFailureException("commit update: handing jsonobject failed");
             }
         }
@@ -480,8 +476,7 @@ public class GTaskClient {
             postRequest(jsPost);
 
         } catch (JSONException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new ActionFailureException("move task: handing jsonobject failed");
         }
     }
@@ -503,8 +498,7 @@ public class GTaskClient {
             postRequest(jsPost);
             mUpdateArray = null;
         } catch (JSONException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new ActionFailureException("delete node: handing jsonobject failed");
         }
     }
@@ -533,16 +527,13 @@ public class GTaskClient {
             JSONObject js = new JSONObject(jsString);
             return js.getJSONObject("t").getJSONArray(GTaskStringUtils.GTASK_JSON_LISTS);
         } catch (ClientProtocolException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new NetworkFailureException("gettasklists: httpget failed");
         } catch (IOException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new NetworkFailureException("gettasklists: httpget failed");
         } catch (JSONException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new ActionFailureException("get task lists: handing jasonobject failed");
         }
     }
@@ -569,8 +560,7 @@ public class GTaskClient {
             JSONObject jsResponse = postRequest(jsPost);
             return jsResponse.getJSONArray(GTaskStringUtils.GTASK_JSON_TASKS);
         } catch (JSONException e) {
-            Log.e(TAG, e.toString());
-            e.printStackTrace();
+            SafeLog.error(TAG, "Operation failed", e);
             throw new ActionFailureException("get task list: handing jsonobject failed");
         }
     }

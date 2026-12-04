@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_pin_note">置顶</string>
+    <string name="menu_unpin_note">取消置顶</string>
+    <string name="note_pinned">已置顶</string>
+    <string name="menu_rename_folder">重命名</string>
+    <string name="menu_sort_notes">排序方式</string>
+    <string name="pin_state_failed">置顶状态修改失败，内容可能已发生变化，请重试。</string>
+    <string name="folder_save_failed">文件夹名称保存失败，请检查名称后重试。</string>
+    <string name="sort_preference_failed">排序方式保存失败，请重试。</string>
+    <string name="note_list_load_failed">列表刷新失败，已保存的内容不受影响，请重试。</string>
+    <string-array name="note_sort_modes">
+        <item>修改时间：从新到旧</item>
+        <item>创建时间：从新到旧</item>
+        <item>标题：升序</item>
+        <item>标题：降序</item>
+    </string-array>
+</resources>

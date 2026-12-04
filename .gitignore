@@ -7,3 +7,27 @@ project.properties
 .settings/
 .classpath
 .project
+
+# Machine-local Android build environment and runtime data
+/.idea/
+/*.iml
+/.gradle/
+/build/
+/work/
+/local.properties
+/build.gradle
+/settings.gradle
+/gradle.properties
+/gradlew
+/gradlew.bat
+/gradle/
+/.env
+/.env.*
+*.apk
+*.aab
+*.jks
+*.keystore
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical">
+        <Button android:id="@+id/recycle_back" android:layout_width="wrap_content"
+            android:layout_height="48dp" android:text="@string/recycle_back" />
+        <TextView android:id="@+id/recycle_heading" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content" android:padding="8dp"
+            android:text="@string/recycle_title" android:textSize="22sp" android:textColor="#302A23" />
+    </LinearLayout>
+    <TextView android:id="@+id/recycle_status" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:padding="8dp" android:textSize="14sp"
+        android:textColor="#625B51" android:visibility="gone" />
+    <LinearLayout android:id="@+id/recycle_top_actions" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:visibility="gone">
+        <Button style="?android:attr/buttonBarButtonStyle" android:id="@+id/recycle_select_all" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/recycle_select_all" />
+        <Button style="?android:attr/buttonBarButtonStyle" android:id="@+id/recycle_clear" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/recycle_clear" android:textColor="@color/recycle_destructive" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1">
+        <ListView android:id="@+id/recycle_list" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:dividerHeight="1dp" />
+        <TextView android:id="@+id/recycle_empty" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:gravity="center"
+            android:text="@string/recycle_empty" android:textSize="18sp" />
+        <ProgressBar android:id="@+id/recycle_progress" android:layout_width="48dp"
+            android:layout_height="48dp" android:layout_gravity="center" android:visibility="gone" />
+    </FrameLayout>
+    <LinearLayout android:id="@+id/recycle_bottom_actions" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:visibility="gone">
+        <Button style="?android:attr/buttonBarButtonStyle" android:id="@+id/recycle_restore" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/recycle_restore" />
+        <Button style="?android:attr/buttonBarButtonStyle" android:id="@+id/recycle_delete" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/recycle_delete" android:textColor="@color/recycle_destructive" />
+    </LinearLayout>
+</LinearLayout>

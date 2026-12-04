@@ -48,15 +48,9 @@
         <item name="android:textColor">@android:color/black</item>
     </style>
 
-    <style name="HighlightTextAppearancePrimary">
-    <item name="android:textSize">@dimen/text_font_size_normal</item>
-        <item name="android:textColor">@color/primary_text_dark</item>
-    </style>
 
-    <style name="HighlightTextAppearanceSecondary">
-        <item name="android:textSize">@dimen/text_font_size_small</item>
-        <item name="android:textColor">@color/secondary_text_dark</item>
-    </style>
+
+    <style name="NoteListTheme" parent="@android:style/Theme.Holo.Light.NoActionBar" />
 
     <style name="NoteTheme" parent="@android:style/Theme.Holo.Light">
         <item name="android:actionBarStyle">@style/NoteActionBarStyle</item>
@@ -65,5 +59,28 @@
     <style name="NoteActionBarStyle" parent="@android:style/Widget.Holo.Light.ActionBar.Solid">
         <item name="android:displayOptions" />
         <item name="android:visibility">gone</item>
+    </style>
+    <style name="RecycleBinTheme" parent="NoteListTheme">
+        <item name="android:windowBackground">#F6F4EF</item>
+    </style>
+
+    <style name="OcrActionButton" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:background">@drawable/ocr_action_background</item>
+        <item name="android:backgroundTint">@null</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:textColor">#513426</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="OcrPrimaryButton" parent="OcrActionButton">
+        <item name="android:background">@drawable/ocr_primary_background</item>
+        <item name="android:textColor">#FFF4D5</item>
+        <item name="android:textSize">18sp</item>
     </style>
 </resources>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="menu_recycle_bin" type="id" />
+    <string name="recycle_title">"Recycle bin"</string>
+    <string name="recycle_back">"Back"</string>
+    <plurals name="recycle_menu_count">
+        <item quantity="one">"Recycle bin (%1$d item)"</item>
+        <item quantity="other">"Recycle bin (%1$d items)"</item>
+    </plurals>
+    <plurals name="recycle_heading_count">
+        <item quantity="one">"Recycle bin (%1$d item)"</item>
+        <item quantity="other">"Recycle bin (%1$d items)"</item>
+    </plurals>
+    <plurals name="recycle_selection_count">
+        <item quantity="one">"%1$d item selected"</item>
+        <item quantity="other">"%1$d items selected"</item>
+    </plurals>
+    <string name="recycle_select_all">"Select all"</string>
+    <string name="recycle_select_none">"Deselect all"</string>
+    <string name="recycle_clear">"Empty recycle bin"</string>
+    <string name="recycle_empty">"Recycle bin is empty\nDeleted notes will appear here."</string>
+    <string name="recycle_restore">"Restore selected"</string>
+    <string name="recycle_delete">"Delete selected forever"</string>
+    <string name="recycle_restore_one">"Restore"</string>
+    <string name="recycle_delete_one">"Delete forever"</string>
+    <string name="recycle_no_tags">"No tags"</string>
+    <string name="recycle_details">"Original location: %1$s\nTags: %2$s\nDeleted: %3$s"</string>
+    <string name="recycle_folder_hint">"Restoring this folder also restores content deleted with it. Notes can also be previewed and restored individually from the list."</string>
+    <string name="recycle_untitled">"Untitled"</string>
+    <string name="recycle_folder_title">"Folder · %1$s"</string>
+    <string name="recycle_root">"Home"</string>
+    <string name="recycle_missing_folder">"Original folder is missing; restore to Home"</string>
+    <string name="recycle_item_info">"Deleted %1$s"</string>
+    <string name="recycle_select_item">"Select %1$s"</string>
+    <plurals name="recycle_restore_confirm">
+        <item quantity="one">"Restore %1$d selected item? Content deleted with selected folders is included. Future reminders will be enabled again."</item>
+        <item quantity="other">"Restore %1$d selected items? Content deleted with selected folders is included. Future reminders will be enabled again."</item>
+    </plurals>
+    <plurals name="recycle_delete_confirm">
+        <item quantity="one">"Permanently delete %1$d selected item and content deleted with selected folders? This cannot be undone."</item>
+        <item quantity="other">"Permanently delete %1$d selected items and content deleted with selected folders? This cannot be undone."</item>
+    </plurals>
+    <plurals name="recycle_clear_confirm">
+        <item quantity="one">"Permanently delete all %1$d item in the recycle bin? This cannot be undone."</item>
+        <item quantity="other">"Permanently delete all %1$d items in the recycle bin? This cannot be undone."</item>
+    </plurals>
+    <string name="recycle_load_failed">"Could not load the recycle bin. Please try again."</string>
+    <string name="recycle_operation_failed">"The operation failed. Your data has been kept. Refresh and try again."</string>
+    <string name="recycle_operation_done">"Done"</string>
+    <string name="recycle_effect_failed">"Content was updated, but some reminders or widgets could not be refreshed."</string>
+</resources>

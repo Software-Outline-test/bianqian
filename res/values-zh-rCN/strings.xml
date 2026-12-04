@@ -18,14 +18,19 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name">便签</string>
+    <string name="note_delete_failed">删除失败，便签仍保留，请重试。</string>
+    <string name="note_move_failed">移动失败，所选便签仍保留，请重试。</string>
+    <string name="note_save">保存</string>
+    <string name="note_exit">退出</string>
+    <string name="note_save_and_exit">保存并退出</string>
+    <string name="note_unsaved_changes">是否保存本次修改？</string>
+    <string name="note_save_failed">保存便签失败</string>
     <string name="app_widget2x2">便签2x2</string>
     <string name="app_widget4x4">便签4x4</string>
     <string name="widget_havenot_content">没有关联内容，点击新建便签。</string>
     <string name="widget_under_visit_mode">访客模式下，便签内容不可见</string>
     <string name="notelist_string_info">...</string>
     <string name="notelist_menu_new">新建便签</string>
-    <string name="delete_remind_time_message">成功删除提醒</string>
-    <string name="set_remind_time_message">创建提醒</string>
     <string name="note_alert_expired">已过期</string>
     <string name="format_date_ymd">yyyyMMdd</string>
     <string name="format_datetime_mdhm">MM月dd日 kk:mm</string>
@@ -55,9 +60,7 @@
     <string name="menu_font_super">超大</string>
     <string name="menu_list_mode">进入清单模式</string>
     <string name="menu_normal_mode">退出清单模式</string>
-    <string name="menu_folder_view">查看文件夹</string>
     <string name="menu_folder_delete">刪除文件夹</string>
-    <string name="menu_folder_change_name">修改文件夹名称</string>
     <string name="folder_exist">文件夹 %1$s 已存在，请重新命名</string>
     <string name="menu_share">分享</string>
     <string name="menu_send_to_desktop">发送到桌面</string>
@@ -65,21 +68,23 @@
     <string name="menu_remove_remind">删除提醒</string>
     <string name="menu_title_select_folder">选择文件夹</string>
     <string name="menu_move_parent_folder">上一级文件夹</string>
-    <string name="info_note_enter_desktop">已添加到桌面</string>
+    <string name="info_shortcut_requested">已向桌面发送添加请求</string>
+    <string name="error_shortcut_unsupported">当前桌面无法自动固定便签快捷方式</string>
+    <string name="error_shortcut_failed">无法请求添加桌面快捷方式</string>
+    <string name="shortcut_widget_alternative">如需将便签放到当前桌面，请长按桌面空白处，选择“小组件”，再添加“便签”小组件。</string>
+    <string name="shortcut_manual_alternative">已将该便签加入应用快捷方式。请长按“便签”应用图标，将这条便签拖到桌面。如果桌面没有显示快捷方式，也可以长按桌面空白处添加“便签”小组件。</string>
     <string name="alert_title_delete">删除</string>
-    <string name="alert_message_delete_notes">确认要删除所选的 %d 条便签吗?</string>
-    <string name="alert_message_delete_note">确认要删除该条便签吗?</string>
-    <string name="alert_message_delete_folder">确认删除文件夹及所包含的便签吗？</string>
+    <string name="alert_message_delete_notes">将所选的 %d 条便签移至回收站？</string>
+    <string name="alert_message_delete_folder">将此文件夹及其中的便签移至回收站？之后可以恢复。</string>
     <string name="format_move_notes_to_folder">已将所选 %1$d 条便签移到 %2$s 文件夹</string>
     <!-- export text -->
-    <string name="error_sdcard_unmounted">SD卡被占用，不能操作</string>
-    <string name="error_sdcard_export">导出文本时发生错误，请检查SD卡</string>
+    <string name="error_sdcard_export">导出到所选文件时发生错误</string>
+    <string name="exported_to_selected_file">便签已导出到所选文件。</string>
     <string name="error_note_not_exist">要查看的便签不存在</string>
     <string name="error_note_empty_for_clock">不能为空便签设置闹钟提醒</string>
     <string name="error_note_empty_for_send_to_desktop">不能将空便签发送到桌面</string>
     <string name="success_sdcard_export">导出成功</string>
     <string name="failed_sdcard_export">导出失败</string>
-    <string name="format_exported_file_location">已将文本文件(%1$s)输出至SD卡(%2$s)目录</string>
     <!-- Sync -->
     <string name="ticker_syncing">同步便签...</string>
     <string name="ticker_success">同步成功</string>
@@ -110,17 +115,19 @@
     <string name="preferences_toast_cannot_change_account">正在同步中，不能修改同步帐号</string>
     <string name="preferences_toast_success_set_accout">同步帐号已设置为%1$s</string>
     <string name="preferences_bg_random_appear_title">新建便签背景颜色随机</string>
-    <string name="button_delete">删除</string>
     <string name="call_record_folder_name">通话便签</string>
     <string name="hint_foler_name">请输入名称</string>
     <string name="search_label">正在搜索便签</string>
     <string name="search_hint">搜索便签</string>
+    <string name="search_no_results">没有找到匹配的便签</string>
+    <string name="search_failed">搜索失败</string>
     <string name="search_setting_description">便签中的文字</string>
-    <string name="search">便签</string>
     <string name="datetime_dialog_ok">设置</string>
     <string name="datetime_dialog_cancel">取消</string>
-    <plurals name="search_results_title">
-        <item quantity="other"><xliff:g id="NUMBER">%1$s</xliff:g> 条符合“<xliff:g id="SEARCH">%2$s</xliff:g>”的搜索结果</item>
-    </plurals>
 
+    <string name="more_options">更多选项</string>
+    <string name="note_discard_and_exit">直接退出</string>
+    <string name="note_checkpoint_failed">读取已保存状态失败，请重试</string>
+    <string name="note_discard_failed">放弃修改失败，已保留当前编辑内容，请重试</string>
+    <string name="note_discard_refresh_failed">便签已还原，但提醒或桌面组件刷新失败</string>
 </resources>

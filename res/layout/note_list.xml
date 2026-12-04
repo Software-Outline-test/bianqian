@@ -37,7 +37,16 @@
             android:textColor="#FFEAD1AE"
             android:textSize="@dimen/text_font_size_medium" />
 
-        <ListView
+        <Button
+            android:id="@+id/filter_tags"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="40dp"
+            android:gravity="center_vertical"
+            android:textAllCaps="false"
+            android:text="@string/filter_all_tags" />
+
+        <net.micode.notes.ui.NotesListView
             android:id="@+id/notes_list"
             android:layout_width="fill_parent"
             android:layout_height="0dip"
@@ -55,4 +64,16 @@
         android:layout_height="wrap_content"
         android:focusable="false"
         android:layout_gravity="bottom" />
+    <Button
+        android:id="@+id/more_options"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="bottom|right"
+        android:background="?android:attr/selectableItemBackground"
+        android:contentDescription="@string/more_options"
+        android:padding="0dp"
+        android:text="&#8942;"
+        android:textColor="#FFEAD1AE"
+        android:textSize="28sp" />
+
 </FrameLayout>

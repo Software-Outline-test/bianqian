@@ -16,7 +16,10 @@
 -->
 
 <menu
-    xmlns:android="http://schemas.android.com/apk/res/android">
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="AppCompatResource">
+    <!-- Hosted by platform Activity/ActionMode; android:showAsAction is intentional. -->
     <item
         android:id="@+id/move"
         android:title="@string/menu_move"

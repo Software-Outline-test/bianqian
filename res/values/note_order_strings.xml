@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="menu_pin_note" type="id" />
+    <item name="menu_rename_folder" type="id" />
+    <item name="menu_delete_folder" type="id" />
+    <item name="menu_sort_notes" type="id" />
+    <string name="menu_pin_note">Pin</string>
+    <string name="menu_unpin_note">Unpin</string>
+    <string name="note_pinned">Pinned</string>
+    <string name="menu_rename_folder">Rename</string>
+    <string name="menu_sort_notes">Sort order</string>
+    <string name="pin_state_failed">Cannot change pin state. The item may have changed; please retry.</string>
+    <string name="folder_save_failed">Cannot save this folder name. Check the name and retry.</string>
+    <string name="sort_preference_failed">Cannot save the sort order. Please retry.</string>
+    <string name="note_list_load_failed">Cannot refresh notes. Your saved content is unchanged; please retry.</string>
+    <string-array name="note_sort_modes">
+        <item>Last modified: newest first</item>
+        <item>Created: newest first</item>
+        <item>Title: ascending</item>
+        <item>Title: descending</item>
+    </string-array>
+</resources>
