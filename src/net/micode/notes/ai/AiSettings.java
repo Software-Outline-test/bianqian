@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.text.InputType;
@@ -13,6 +14,12 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import net.micode.notes.R;
+import net.micode.notes.tool.SafeLog;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.net.URI;
 import java.security.KeyStore;
 import javax.crypto.Cipher;
@@ -66,6 +73,56 @@ public final class AiSettings {
             throw new IllegalStateException("Could not save AI settings");
         }
     }
+    /** Import the launcher's private configuration in debug builds without a test package. */
+    public static void importLocalSetup(Context context) {
+        if ((context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            return;
+        }
+        File incoming = new File(context.getFilesDir(), "ai-local-setup.json");
+        if (!incoming.isFile()) {
+            return;
+        }
+        String status = "failed";
+        try (FileInputStream input = new FileInputStream(incoming);
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (bytes.size() + count > 8192) {
+                    throw new IllegalArgumentException("Local configuration too large");
+                }
+                bytes.write(buffer, 0, count);
+            }
+            JSONObject config = new JSONObject(bytes.toString("UTF-8"));
+            String requestId = config.getString("request_id");
+            // Bootstrap accepts only the loopback gateway; normal service changes use the UI.
+            if (!"https://127.0.0.1:8765".equals(config.getString("endpoint"))
+                    || !requestId.matches("[a-f0-9]{32}")) {
+                throw new IllegalArgumentException("Invalid local configuration");
+            }
+            String selected = model(context);
+            save(context, config.getString("endpoint"), config.getString("token"), true);
+            if (!selected.isEmpty()) {
+                selectModel(context, selected);
+            }
+            status = requestId;
+        } catch (Exception failure) {
+            SafeLog.error("AiSettings", "Import local gateway configuration failed", failure);
+        } finally {
+            // Delete plaintext transfer data; acknowledge only the non-secret request ID.
+            if (!incoming.delete()) {
+                SafeLog.error("AiSettings", "Remove local configuration failed",
+                        new IllegalStateException());
+            }
+            try (FileOutputStream output = context.openFileOutput(
+                    "ai-local-setup.status", Context.MODE_PRIVATE)) {
+                output.write(status.getBytes("UTF-8"));
+            } catch (Exception failure) {
+                SafeLog.error("AiSettings", "Acknowledge local configuration failed", failure);
+            }
+        }
+    }
+
     public static void show(Activity activity) {
         show(activity, () -> { });
     }

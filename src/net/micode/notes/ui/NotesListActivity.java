@@ -159,6 +159,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        net.micode.notes.ai.AiSettings.importLocalSetup(this);
         setContentView(R.layout.note_list);
         AgentUi.install(this);
         DropdownMenu.bindOptionsButton(this);

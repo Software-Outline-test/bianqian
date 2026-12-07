@@ -35,6 +35,14 @@ project.properties
 **/.pytest_cache/
 /server/evaluation-report*.json
 
+# Verification and evaluation files are local-only, outside the runtime delivery.
+/tests/
+/scripts/tests/
+/server/tests/
+/server/tools/
+/server/requirements-dev.txt
+/server/pytest.ini
+
 # Local TLS identities and credentials
 *.pem
 *.key

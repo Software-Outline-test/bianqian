@@ -69,7 +69,7 @@ $ErrorActionPreference = 'Continue'
 $taskImportExit = $LASTEXITCODE
 $ErrorActionPreference = $taskPreviousPreference
 if ($taskImportExit -ne 0) {
-    & $taskPython -m pip install --index-url https://pypi.org/simple -r server\requirements-dev.txt
+    & $taskPython -m pip install --index-url https://pypi.org/simple -r server\requirements.txt
     if ($LASTEXITCODE -ne 0) { throw 'Could not install gateway dependencies.' }
 }
 & $taskPython scripts\initialize_env.py
@@ -130,7 +130,7 @@ if (-not $NoBuild) {
     $taskPreviousPreference = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
-        & $taskGradle assembleDebug assembleDebugAndroidTest ("-PnotesLocalAiRes=" + $taskRes) --console=plain *> (Join-Path $taskLocal 'build.log')
+        & $taskGradle assembleDebug ("-PnotesLocalAiRes=" + $taskRes) --console=plain *> (Join-Path $taskLocal 'build.log')
         $taskBuildExit = $LASTEXITCODE
     } finally { $ErrorActionPreference = $taskPreviousPreference }
     if ($taskBuildExit -ne 0) { throw ('Build failed; inspect ' + (Join-Path $taskLocal 'build.log')) }
@@ -145,12 +145,17 @@ if (-not $taskConnected) {
     if ($Headless) { $taskEmulatorArguments += '-no-window' }
     Start-Process -FilePath $taskEmulator -ArgumentList $taskEmulatorArguments -WindowStyle Normal -RedirectStandardOutput (Join-Path $taskLocal 'emulator.log') -RedirectStandardError (Join-Path $taskLocal 'emulator-error.log') | Out-Null
 }
-$taskDeadline = (Get-Date).AddSeconds(120)
+$taskDeadline = (Get-Date).AddSeconds(300)
+$taskAuthorizationNoticeShown = $false
 do {
     $taskPreviousPreference = $ErrorActionPreference
     try { $ErrorActionPreference = 'Continue'; $taskReady = (& $taskAdb -s $Serial shell getprop sys.boot_completed 2>$null) -eq '1' }
     finally { $ErrorActionPreference = $taskPreviousPreference }
     if ($taskReady) { break }
+    if (-not $taskAuthorizationNoticeShown -and ((& $taskAdb devices) -match ('^' + [regex]::Escape($Serial) + '\s+unauthorized$'))) {
+        Write-Output 'Allow USB debugging in the NotesAiTest emulator window to continue.'
+        $taskAuthorizationNoticeShown = $true
+    }
     if ((Get-Date) -gt $taskDeadline) { throw 'Android emulator did not finish booting; inspect work/local-ai/emulator-error.log.' }
     Start-Sleep -Milliseconds 500
 } while ($true)
@@ -160,17 +165,13 @@ if ($taskAvdName -ne 'NotesAiTest') { throw 'Refusing to provision a different e
 & $taskAdb -s $Serial shell cmd alarm set-timezone Asia/Shanghai
 & $taskAdb -s $Serial install -r --bypass-low-target-sdk-block build\outputs\apk\debug\MiNotes-debug.apk
 if ($LASTEXITCODE -ne 0) { throw 'App install failed.' }
-& $taskAdb -s $Serial install -r --bypass-low-target-sdk-block build\outputs\apk\androidTest\debug\MiNotes-debug-androidTest.apk
-if ($LASTEXITCODE -ne 0) { throw 'Test helper install failed.' }
 foreach ($taskPermission in @('android.permission.READ_CONTACTS','android.permission.GET_ACCOUNTS','android.permission.POST_NOTIFICATIONS')) {
     & $taskAdb -s $Serial shell pm clear-permission-flags net.micode.notes $taskPermission review-required
 }
-& $taskPython scripts\local_ai_device.py --adb $taskAdb --serial $Serial
-if ($LASTEXITCODE -ne 0) { throw 'Local configuration transfer failed.' }
-& $taskAdb -s $Serial shell am instrument -w -r -e notes_local_setup true -e class 'net.micode.notes.LocalAiSetupTest#testConfigureLocalAiAndSeedExamples' net.micode.notes.test/android.test.InstrumentationTestRunner *> (Join-Path $taskLocal 'setup.log')
-if (-not (Select-String -LiteralPath (Join-Path $taskLocal 'setup.log') -Pattern 'OK \(1 test\)')) { throw 'Local setup failed; inspect work/local-ai/setup.log.' }
 & $taskAdb -s $Serial shell input keyevent KEYCODE_WAKEUP
 & $taskAdb -s $Serial shell wm dismiss-keyguard
-& $taskAdb -s $Serial shell am start -n net.micode.notes/.ui.NotesListActivity -f 0x10008000
+# The application imports its private debug configuration on launch; no test APK is required.
+& $taskPython scripts\local_ai_device.py --adb $taskAdb --serial $Serial
+if ($LASTEXITCODE -ne 0) { throw 'Local configuration setup failed; inspect the application service settings.' }
 & $taskPython scripts\local_ai_device.py --adb $taskAdb --serial $Serial --dismiss-system-dialog
-Write-Output 'Ready: click Xiaojian to open the note companion. Use Functions for text and mind maps, or Images for local OCR. See doc/AI功能测试指南.md.'
+Write-Output 'Ready: click Xiaojian to open the note companion. See doc/小笺使用指南.md.'

@@ -67,7 +67,7 @@ if (-not (Test-Path -LiteralPath $taskPython)) {
     & $Python -m venv $taskVenv
     if ($LASTEXITCODE -ne 0) { throw 'Python environment creation failed.' }
 }
-& $taskPython -m pip install --index-url https://pypi.org/simple -r server\requirements-dev.txt
+& $taskPython -m pip install --index-url https://pypi.org/simple -r server\requirements.txt
 if ($LASTEXITCODE -ne 0) { throw 'Python dependency installation failed.' }
 & $taskPython scripts\initialize_env.py
 if ($LASTEXITCODE -ne 0) { throw 'Local configuration setup failed.' }
@@ -84,4 +84,4 @@ if (-not $SkipEmulator) {
         if ($LASTEXITCODE -ne 0) { throw 'AVD creation failed. Check the installed system image and virtualization support.' }
     }
 }
-Write-Output 'Initialization complete. Fill AI_MODEL_API_KEY in server/.env, then run 启动AI测试.cmd. No shared model key is provided.'
+Write-Output 'Initialization complete. Fill AI_MODEL_API_KEY in server/.env, then run 启动AI.cmd. No shared model key is provided.'

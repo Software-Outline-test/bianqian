@@ -27,4 +27,4 @@ if (Test-Path -LiteralPath $taskProperties) {
         }
     }
 }
-Write-Output 'Test notes, local configuration and certificate files have been kept.'
+Write-Output 'Notes, local configuration and certificate files have been kept.'

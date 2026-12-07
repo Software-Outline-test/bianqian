@@ -7,6 +7,7 @@ import re
 import xml.etree.ElementTree as ET
 import ssl
 import time
+import uuid
 import httpx
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def main():
     if args.check_gateway:
         config = load_config()
         if not config.get("AI_MODEL_API_KEY", "").strip():
-            raise SystemExit("Fill AI_MODEL_API_KEY in server/.env before starting the test environment")
+            raise SystemExit("Fill AI_MODEL_API_KEY in server/.env before starting the application")
         verify = ssl.create_default_context(cafile=args.ca_file)
         for _ in range(20):
             try:
@@ -68,11 +69,37 @@ def main():
     token = config.get("AI_GATEWAY_TOKEN", "")
     if not token:
         raise SystemExit("Configure AI_GATEWAY_TOKEN in server/.env first")
-    payload = json.dumps({"endpoint": "https://127.0.0.1:8765", "token": token}, ensure_ascii=False).encode()
-    subprocess.run([args.adb, "-s", args.serial, "shell", "run-as", "net.micode.notes", "sh", "-c",
-                    '"mkdir -p files && cat > files/ai-local-setup.json"'], input=payload,
-                   stdout=subprocess.DEVNULL, check=True)
-    print("Local gateway setup transferred without displaying credentials")
+    request_id = uuid.uuid4().hex
+    payload = json.dumps({"endpoint": "https://127.0.0.1:8765", "token": token,
+                          "request_id": request_id}).encode()
+    adb = [args.adb, "-s", args.serial]
+    subprocess.run([*adb, "shell", "am", "force-stop", "net.micode.notes"], check=True)
+    try:
+        subprocess.run([*adb, "shell", "run-as", "net.micode.notes", "rm", "-f",
+                        "files/ai-local-setup.status"], stdout=subprocess.DEVNULL, check=True)
+        # Write only into this debug application's private directory, never public storage.
+        subprocess.run([*adb, "shell", "run-as", "net.micode.notes", "sh", "-c",
+                        '\"mkdir -p files && cat > files/ai-local-setup.json\"'], input=payload,
+                       stdout=subprocess.DEVNULL, check=True)
+        subprocess.run([*adb, "shell", "am", "start", "-n",
+                        "net.micode.notes/.ui.NotesListActivity", "-f", "0x10008000"],
+                       stdout=subprocess.DEVNULL, check=True)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            response = subprocess.run([*adb, "shell", "run-as", "net.micode.notes", "cat",
+                                       "files/ai-local-setup.status"], capture_output=True)
+            status = response.stdout.decode(errors="replace").strip()
+            if status == request_id:
+                print("Application gateway configuration is ready; credentials were not displayed")
+                return
+            if status == "failed":
+                raise SystemExit("Application rejected the local configuration; check service settings")
+            time.sleep(.25)
+        raise SystemExit("Application configuration timed out; check service settings")
+    finally:
+        subprocess.run([*adb, "shell", "run-as", "net.micode.notes", "rm", "-f",
+                        "files/ai-local-setup.json", "files/ai-local-setup.status"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":
