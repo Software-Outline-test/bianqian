@@ -22,9 +22,6 @@ public class AiClient {
         HttpsURLConnection active = connection;
         if (active != null) { active.disconnect(); }
     }
-    public AiResult transform(String endpoint, String token, AiRequest request) throws Exception {
-        return AiResultValidator.parse(exchange(endpoint, token, "/v1/notes/transform", request.json().toString().getBytes("UTF-8")), request);
-    }
     public AiModels listModels(String endpoint, String token) throws Exception {
         return AiModels.parse(exchange(endpoint, token, "/v1/models", null));
     }

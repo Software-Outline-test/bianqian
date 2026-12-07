@@ -937,10 +937,6 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
             showSortDialog();
             return true;
         }
-        if (item.getItemId() == R.id.menu_ocr_import) {
-            AgentUi.openImages(this);
-            return true;
-        }
         if (item.getItemId() == R.id.menu_recycle_bin) {
             startActivity(new Intent(this, RecycleBinActivity.class));
             return true;

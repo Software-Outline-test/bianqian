@@ -1,15 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item name="menu_ocr_import" type="id" />
-    <string name="ocr_title">Image to note</string>
-    <string name="ocr_image_placeholder">No image selected</string>
-    <string name="ocr_image_description">Selected image</string>
-    <string name="ocr_choose">Choose image</string>
-    <string name="ocr_recognize">Recognize text</string>
-    <string name="ocr_create">Create note</string>
-    <string name="ocr_create_error">Cannot open the note. Your reviewed text is kept here; please retry.</string>
-    <string name="ocr_note_title_hint">Note title (optional)</string>
-    <string name="ocr_review_hint">Recognized text appears here. You can edit it before creating a note.</string>
     <string name="ocr_choose_hint">Choose a clear image to begin.</string>
     <string name="ocr_loading">Loading image…</string>
     <string name="ocr_ready">Image ready. Tap Recognize text.</string>
@@ -19,10 +9,4 @@
     <string name="ocr_recognition_error">Recognition failed. Retry or choose a clearer image.</string>
     <string name="ocr_no_text">No text found. Try a clearer image with printed text.</string>
     <string name="ocr_text_too_long">Too much text. Split the image into smaller sections and try again.</string>
-    <string name="ocr_picker_unavailable">No image picker is available on this device.</string>
-    <string name="ocr_replace_image">A new image will replace the current text after it loads. Continue?</string>
-    <string name="ocr_replace_text">Successful recognition will replace your edited text. Continue?</string>
-    <string name="ocr_discard_confirm">Discard this image and reviewed text?</string>
-    <string name="ocr_continue">Keep editing</string>
-    <string name="ocr_discard">Discard</string>
 </resources>

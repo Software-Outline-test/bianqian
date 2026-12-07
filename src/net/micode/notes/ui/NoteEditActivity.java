@@ -67,10 +67,6 @@ import net.micode.notes.model.NoteTags;
 import net.micode.notes.model.NoteTemplate;
 import net.micode.notes.model.NoteEditSession;
 import net.micode.notes.model.NoteAttachments;
-import net.micode.notes.ai.AiDraft;
-import net.micode.notes.ai.AiEditState;
-import net.micode.notes.ai.AiResultApplier;
-import net.micode.notes.ai.AiSessionStore;
 import net.micode.notes.tool.NoteWordCount;
 import net.micode.notes.tool.SafeLog;
 import net.micode.notes.model.WorkingNote.NoteSettingChangedListener;
@@ -194,8 +190,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     }
 
     private static final int REQUEST_ATTACHMENT = 740;
-    private static final int REQUEST_AI = 741;
-    private AiEditState mAiState;
     private AttachmentImportFragment mAttachmentImport;
     private final TextWatcher mCountWatcher = new TextWatcher() {
         public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
@@ -256,12 +250,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         }
         if (savedInstanceState != null && savedInstanceState.containsKey(STATE_EDIT_SESSION)) {
             mEditSession = NoteEditSession.fromBundle(savedInstanceState.getBundle(STATE_EDIT_SESSION));
-        }
-        mAiState = (AiEditState) getFragmentManager().findFragmentByTag("ai_edit_state");
-        if (mAiState == null) {
-            mAiState = new AiEditState();
-            getFragmentManager().beginTransaction().add(mAiState, "ai_edit_state").commit();
-            getFragmentManager().executePendingTransactions();
         }
         mAttachmentImport = (AttachmentImportFragment) getFragmentManager().findFragmentByTag("attachments");
         if (mAttachmentImport == null) {
@@ -396,16 +384,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             mWorkingNote.setTitle(title == null ? "" : title);
         }
         mDiscardedOnExit = false;
-        if (!mWorkingNote.existInDatabase() && intent.hasExtra(AiSessionStore.EXTRA_DRAFT)) {
-            String token = intent.getStringExtra(AiSessionStore.EXTRA_DRAFT);
-            AiSessionStore.Session draft = AiSessionStore.get(token);
-            if (draft == null) { showToast(R.string.ai_expired); return false; }
-            // The empty checkpoint was captured above, so direct exit discards the AI draft.
-            mWorkingNote.setTitle(draft.title);
-            mWorkingNote.setWorkingText(draft.body);
-            mWorkingNote.setCheckListMode(draft.checklist ? TextNote.MODE_CHECK_LIST : 0);
-            AiSessionStore.remove(token);
-        }
         mWorkingNote.setOnSettingStatusChangedListener(this);
         return true;
     }
@@ -495,7 +473,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (mAiState != null) { mAiState.reset(); }
         if (mAttachmentImport != null) { mAttachmentImport.invalidate(); }
         if (mFeatureDialog != null) {
             mFeatureDialog.dismiss();
@@ -821,16 +798,13 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         } else {
             menu.findItem(R.id.menu_delete_remind).setVisible(false);
         }
-        if(menu.findItem(R.id.menu_ai_undo)!=null){menu.findItem(R.id.menu_ai_undo).setVisible(mAiState != null && mAiState.undoBefore != null);}
         menu.findItem(R.id.menu_list_mode).setVisible(mWorkingNote.getMindMap().isEmpty());
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.menu_ai_assistant) { AgentUi.toggle(this); return true; }
         if (item.getItemId() == R.id.menu_ai_agent) { AgentUi.toggle(this); return true; }
-        if (item.getItemId() == R.id.menu_ai_undo) { undoAiChange(); return true; }
         if (item.getItemId() == R.id.menu_attachments) { showAttachments(); return true; }
         if (item.getItemId() == R.id.menu_note_tags) {
             showTagChooser(false);
@@ -920,10 +894,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == REQUEST_AI) {
-            receiveAiResult(result, data);
-            return;
-        }
         if (request == REQUEST_ATTACHMENT && result == RESULT_OK && data != null && data.getData() != null) {
             if (!"content".equals(data.getData().getScheme())) { showToast(R.string.attachment_failed); return; }
             mAttachmentImport.load(data.getData());
@@ -1405,10 +1375,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         getWorkingText();
         boolean saved = mWorkingNote.saveNote();
         if (saved) {
-            if (mAiState != null && mAiState.undoBefore != null) {
-                try { mAiState.undoVersion = AiResultApplier.version(getContentResolver(), mWorkingNote.getNoteId()); }
-                catch (RuntimeException failure) { mAiState.clearUndo(); }
-            }
             /**
              * There are two modes from List view to edit view, open one note,
              * create/edit a node. Opening node requires to the original
@@ -1419,74 +1385,6 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             setResult(RESULT_OK);
         }
         return saved;
-    }
-
-    private AiSessionStore.Session aiSnapshot() {
-        return new AiSessionStore.Session(mWorkingNote.getTitle(), mWorkingNote.getContent(),
-                mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST, mWorkingNote.getNoteId(),
-                AiResultApplier.version(getContentResolver(), mWorkingNote.getNoteId()),
-                mWorkingNote.getFolderId(), mWorkingNote.getTags());
-    }
-
-    private void openAiAssistant() {
-        if (mAttachmentImport != null && mAttachmentImport.isBusy()) { showToast(R.string.attachment_busy); return; }
-        // Like onPause autosave, this does not advance the explicit-save checkpoint.
-        if (!saveNoteOrShowError()) { return; }
-        if (mWorkingNote.getContent() == null || mWorkingNote.getContent().trim().isEmpty()) {
-            showToast(R.string.ai_input_invalid); return;
-        }
-        try {
-            if (mAiState.pendingToken != null) { AiSessionStore.remove(mAiState.pendingToken); }
-            mAiState.pendingToken = AiSessionStore.put(aiSnapshot());
-            startActivityForResult(new Intent(this, AiPreviewActivity.class)
-                    .putExtra(AiSessionStore.EXTRA_SESSION, mAiState.pendingToken), REQUEST_AI);
-        } catch (RuntimeException error) { showToast(R.string.ai_failed); }
-    }
-
-    private void receiveAiResult(int result, Intent data) {
-        if (mAiState == null) { return; }
-        String pending = mAiState.pendingToken; mAiState.pendingToken = null;
-        if (result != RESULT_OK || data == null || pending == null
-                || !pending.equals(data.getStringExtra(AiSessionStore.EXTRA_SESSION))) {
-            AiSessionStore.remove(pending); return;
-        }
-        AiSessionStore.Session source = AiSessionStore.get(pending);
-        if (source == null || source.selection == null) { showToast(R.string.ai_expired); return; }
-        getWorkingText();
-        if (!AiResultApplier.matches(getContentResolver(), mWorkingNote, source)) {
-            mFeatureDialog = new AlertDialog.Builder(this).setMessage(R.string.ai_conflict)
-                    .setPositiveButton(R.string.ai_new_note, (dialog, which) -> {
-                        try { startActivity(AiDraft.editorIntent(this, source)); }
-                        catch (RuntimeException error) { showToast(R.string.ai_selection_invalid); }
-                        finally { AiSessionStore.remove(pending); }
-                    }).setNegativeButton(android.R.string.cancel, (dialog, which) -> AiSessionStore.remove(pending))
-                    .setOnCancelListener(dialog -> AiSessionStore.remove(pending)).show();
-            return;
-        }
-        String action = data.getStringExtra(AiSessionStore.EXTRA_ACTION);
-        try {
-            if (!"append".equals(action) && !"replace".equals(action)) { return; }
-            AiSessionStore.Session before = aiSnapshot();
-            AiResultApplier.apply(mWorkingNote, source.selection, "append".equals(action));
-            mAiState.undoBefore = before; mAiState.undoAfter = aiSnapshot(); mAiState.undoVersion = source.version;
-            mUserQuery = null; initNoteScreen(); invalidateOptionsMenu();
-        } catch (RuntimeException error) { showToast(R.string.ai_checklist_new); }
-        finally { AiSessionStore.remove(pending); }
-    }
-
-    private void undoAiChange() {
-        if (mAiState == null || mAiState.undoBefore == null || mAiState.undoAfter == null) { return; }
-        getWorkingText();
-        AiSessionStore.Session after = mAiState.undoAfter;
-        AiSessionStore.Session expected = new AiSessionStore.Session(after.title, after.body, after.checklist,
-                after.noteId, mAiState.undoVersion, after.folder, after.tags);
-        if (!AiResultApplier.matches(getContentResolver(), mWorkingNote, expected)) {
-            showToast(R.string.ai_undo_conflict); return;
-        }
-        AiSessionStore.Session before = mAiState.undoBefore;
-        mWorkingNote.setCheckListMode(before.checklist ? TextNote.MODE_CHECK_LIST : 0);
-        mWorkingNote.setTitle(before.title); mWorkingNote.setWorkingText(before.body); mWorkingNote.setTags(before.tags);
-        mAiState.clearUndo(); initNoteScreen(); invalidateOptionsMenu();
     }
 
     private void sendToDesktop() {

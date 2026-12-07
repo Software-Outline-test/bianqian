@@ -1,21 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ai_model">Model</string>
-    <string name="ai_refresh_models">Refresh model list</string>
     <string name="ai_models_loading">Loading models from your configured provider…</string>
     <string name="ai_models_failed">Unable to load models. Check the gateway connection and the DeepSeek key configured on the server, then refresh.</string>
-    <string name="ai_models_empty">No text model is currently available in the returned list.</string>
-    <string name="ai_select_model">Configure AI, refresh the model list and select a text model.</string>
-    <string name="ai_model_not_text">Text processing unavailable</string>
-    <string name="ai_models_hint">Models come from the provider; the list may be cached for 30 seconds. Listing a model does not verify account balance or inference availability.</string>
-    <string name="ai_assistant">AI assistant</string>
-    <string name="ai_scope">Only the title and text below will be sent to your configured AI service. Edit this copy to select a passage. Images, attachments and other notes are excluded. Review facts before accepting results.</string>
-    <string name="ai_source_title">Title to send (up to 120 characters)</string>
-    <string name="ai_source_body">Text to send (up to 12,000 Unicode characters)</string>
-    <string name="ai_operation">Action</string>
-    <string name="ai_format">Output format</string>
-    <string-array name="ai_operations"><item>Organize note</item><item>Summarize</item><item>Format note</item><item>Extract tasks</item></string-array>
-    <string-array name="ai_formats"><item>General note</item><item>Course notes</item><item>Meeting notes</item><item>Steps</item></string-array>
     <string name="ai_settings">AI service settings</string>
     <string name="ai_settings_help">Enter your notes AI gateway HTTPS address and your personal access credential. Obtain these from the gateway administrator. Disabling clears the saved credential. Model API keys belong on the server.</string>
     <string name="ai_enable">Enable AI text processing</string>
@@ -23,32 +9,5 @@
     <string name="ai_credential">Personal access credential (blank keeps current)</string>
     <string name="ai_settings_invalid">Check the HTTPS address and access credential; secure storage must be available.</string>
     <string name="ai_not_configured">Configure and enable your AI service first.</string>
-    <string name="ai_generate">Send text and generate preview</string>
-    <string name="ai_confirm_send">Send the displayed title and text to your configured AI service? Model usage may incur fees. This does not save the generated result.</string>
-    <string name="ai_generating">Generating… You can cancel.</string>
-    <string name="ai_cancel">Cancel request</string>
-    <string name="ai_cancelled">Cancelled. Your original note is unchanged by AI.</string>
-    <string name="ai_ready">Review the result and compare it with the source above.</string>
-    <string name="ai_failed">AI service unavailable or invalid result. Your original text is preserved; check settings or try again.</string>
-    <string name="ai_unauthorized">The access credential is invalid or revoked. Update AI service settings.</string>
-    <string name="ai_limit">AI usage or concurrency limit reached. Try again later.</string>
-    <string name="ai_timeout">The request timed out. Your original text is preserved.</string>
-    <string name="ai_input_invalid">Use a nonempty passage of up to 12,000 Unicode characters and a title of up to 120 characters. Longer content is never silently truncated.</string>
-    <string name="ai_use_title">Use suggested title</string>
-    <string name="ai_use_body">Use edited result text / selected tasks</string>
-    <string name="ai_result_body">Editable AI result</string>
-    <string name="ai_tags">Suggested tags (existing tags are kept)</string>
-    <string name="ai_task_quote">Source: %1$s</string>
-    <string name="ai_no_tasks">No explicit tasks were found.</string>
-    <string name="ai_new_note">Save as a new draft</string>
-    <string name="ai_append">Append to original</string>
-    <string name="ai_replace">Apply selected fields to original</string>
-    <string name="ai_replace_confirm">Apply the selected title, text and tags? Selected text will replace the original body. You can undo the most recent AI change in the editor.</string>
-    <string name="ai_discard">Discard preview and return</string>
-    <string name="ai_expired">This AI preview expired or the app restarted. Original notes are preserved; generate again.</string>
-    <string name="ai_selection_invalid">Select valid content to apply. New drafts need a title or body; tasks must not be empty.</string>
-    <string name="ai_conflict">The original note changed or is no longer editable. The AI result cannot overwrite it. You can open a new draft instead.</string>
     <string name="ai_undo">Undo last AI change</string>
-    <string name="ai_undo_conflict">The note changed after AI was applied. Undo is unavailable; review your current text.</string>
-    <string name="ai_checklist_new">Use a new draft to replace checklist text and preserve completed tasks in the original.</string>
 </resources>

@@ -80,13 +80,6 @@
 
         <activity android:name=".ui.RecycleBinActivity"
             android:exported="false" android:theme="@style/RecycleBinTheme" />
-
-        <activity android:name=".ui.OcrImportActivity" android:exported="false"
-            android:theme="@style/RecycleBinTheme"
-            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
-
-        <activity android:name=".ui.AiPreviewActivity" android:exported="false"
-            android:theme="@style/RecycleBinTheme" android:windowSoftInputMode="adjustResize" />
         <provider
             android:name="net.micode.notes.data.NotesProvider"
             android:authorities="micode_notes"

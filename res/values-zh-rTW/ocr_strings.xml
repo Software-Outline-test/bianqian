@@ -1,14 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ocr_title">圖片轉便籤</string>
-    <string name="ocr_image_placeholder">尚未選擇圖片</string>
-    <string name="ocr_image_description">待辨識圖片</string>
-    <string name="ocr_choose">選擇圖片</string>
-    <string name="ocr_recognize">辨識文字</string>
-    <string name="ocr_create">產生便籤</string>
-    <string name="ocr_create_error">暫時無法開啟便籤，已保留校對內容，請重試。</string>
-    <string name="ocr_note_title_hint">便籤標題（選填）</string>
-    <string name="ocr_review_hint">辨識結果將在這裡顯示，可直接校對文字。</string>
     <string name="ocr_choose_hint">請選擇文字清晰的圖片。</string>
     <string name="ocr_loading">正在讀取圖片…</string>
     <string name="ocr_ready">圖片已就緒，點選「辨識文字」開始辨識。</string>
@@ -18,10 +9,4 @@
     <string name="ocr_recognition_error">辨識失敗，請重試或選擇更清晰的圖片。</string>
     <string name="ocr_no_text">未辨識到文字，請選擇包含清晰印刷文字的圖片。</string>
     <string name="ocr_text_too_long">文字過多，請將圖片分成較小部分後重新辨識。</string>
-    <string name="ocr_picker_unavailable">目前裝置沒有可用的圖片選擇器。</string>
-    <string name="ocr_replace_image">新圖片讀取成功後將取代目前校對內容，是否繼續？</string>
-    <string name="ocr_replace_text">重新辨識成功後將取代已校對文字，是否繼續？</string>
-    <string name="ocr_discard_confirm">是否放棄本次圖片辨識及校對內容？</string>
-    <string name="ocr_continue">繼續校對</string>
-    <string name="ocr_discard">放棄並離開</string>
 </resources>
