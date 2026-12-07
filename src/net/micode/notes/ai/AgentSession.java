@@ -1062,6 +1062,7 @@ public final class AgentSession {
     }
 
     public void stop() {
+        // Invalidate late worker callbacks before releasing the current task and proposal.
         generation++;
         Task value = task;
         if (value != null) {

@@ -213,7 +213,7 @@ def test_provider_refuses_redirect_and_context_overflow(monkeypatch):
 
 
 def test_fixture_catalog_has_forty_distinct_valid_sources():
-    from evaluation_cases import build_cases
+    from tools.evaluation_cases import build_cases
     cases = build_cases()
     assert len(cases) == 40
     assert len({case["id"] for case in cases}) == 40

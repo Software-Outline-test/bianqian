@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
-/** Versioned, bounded tree stored in TextNote.DATA2; the ordinary body is its readable outline. */
+/** Versioned, bounded tree in TextNote.DATA2, stored independently from the note body. */
 public final class MindMap {
     public static final int MAX_NODES = 60, MAX_DEPTH = 6;
 

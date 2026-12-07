@@ -4,14 +4,19 @@ import java.util.Locale;
 
 /** Native destination defaults; note text and model responses cannot change this selection. */
 public final class AgentWritePolicy {
-    private AgentWritePolicy() {}
+    private AgentWritePolicy() { }
 
+    /** Keep an earlier OCR attachment from overriding an explicitly selected note. */
     public static boolean usesAttachment(String command, boolean currentNote, boolean attached) {
-        if (!attached) return false;
-        if (command.contains("《")) return false;
-        if (!currentNote) return true;
-        if (command.contains("当前") || command.contains("这篇") || command.contains("这张"))
+        if (!attached || command.contains("《")) {
             return false;
+        }
+        if (!currentNote) {
+            return true;
+        }
+        if (command.contains("当前") || command.contains("这篇") || command.contains("这张")) {
+            return false;
+        }
         return command.contains("附加")
                 || command.contains("识别")
                 || command.contains("图片")
@@ -19,6 +24,7 @@ public final class AgentWritePolicy {
                 || command.contains("粘贴");
     }
 
+    /** Choose the destination locally before accepting a model's proposed tool call. */
     public static String resolve(String command, boolean currentNote, boolean attachedInput) {
         attachedInput = usesAttachment(command, currentNote, attachedInput);
         String text = command.toLowerCase(Locale.ROOT);
@@ -34,6 +40,7 @@ public final class AgentWritePolicy {
                                 || text.contains("这篇")
                                 || text.contains("这张")
                                 || text.contains("this note"));
+        // Explicit copies and independent sources precede the in-place defaults.
         if (text.contains("另存")
                 || text.contains("新便签")
                 || text.contains("新建") && !diagram
@@ -42,22 +49,39 @@ public final class AgentWritePolicy {
                 || text.contains("多张")
                 || text.contains("两篇")
                 || text.contains("三篇")
-                || attachedInput && !currentSource) return "new";
-        if (diagram) return "map";
-        if (text.contains("不要修改") || text.contains("不修改") || text.contains("保留原文不动")) return "new";
-        if (text.contains("追加") || text.contains("append")) return "append";
-        if (text.contains("替换") || text.contains("replace")) return "replace";
+                || attachedInput && !currentSource) {
+            return "new";
+        }
+        // A diagram updates only the structured field; the original body stays intact.
+        if (diagram) {
+            return "map";
+        }
+        if (text.contains("不要修改") || text.contains("不修改") || text.contains("保留原文不动")) {
+            return "new";
+        }
+        if (text.contains("追加") || text.contains("append")) {
+            return "append";
+        }
+        if (text.contains("替换") || text.contains("replace")) {
+            return "replace";
+        }
         if (text.contains("参考版")
                 || text.contains("修改")
                 || text.contains("改写")
                 || text.contains("改成")
-                || text.contains("改为")) return "replace";
+                || text.contains("改为")) {
+            return "replace";
+        }
         if (text.contains("摘要")
                 || text.contains("总结")
                 || text.contains("待办")
                 || text.contains("summar")
-                || text.contains("todo")) return "append";
-        if (text.contains("整理") || text.contains("润色") || text.contains("polish")) return "replace";
+                || text.contains("todo")) {
+            return "append";
+        }
+        if (text.contains("整理") || text.contains("润色") || text.contains("polish")) {
+            return "replace";
+        }
         return "ask";
     }
 

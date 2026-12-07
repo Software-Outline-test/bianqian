@@ -28,8 +28,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Start-AiTest.ps1
 
 ## 2. 统一入口与悬浮窗
 
-![统一的小笺便签管家](images/agent-v2-companion.png)
-
 1. 点击首页或编辑页右侧的黄色便签机器人 **小笺**，打开“小笺 · 便签管家”。也可从 `⋮ → 小笺 · 便签管家` 打开。
 2. 拖动窗口标题改变位置，拖动右下角 **◢** 改变大小。
 3. 拖动机器人本身改变入口位置。窗口和入口不会被拖出屏幕。
@@ -212,7 +210,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Start-AiTest.ps1
 
 ## 13. 管家基本管理能力
 
-完整范围见 [便签管家能力核查](便签管家能力核查.md)。以下均先展示具体操作，再点击采用／确认：
+完整范围见 [新增功能6](../新增功能6_小笺智能体与LLM便签管家功能.md) 第2节。以下均先展示具体操作，再点击采用／确认：
 
 | 命令 | 核对点 |
 | --- | --- |

@@ -1012,6 +1012,7 @@ public final class AgentTools {
                 .put("has_more", more);
     }
 
+    /** Native review snapshot; model arguments cannot supply or approve this token. */
     public static final class Proposal {
         public final String token = java.util.UUID.randomUUID().toString(),
                 kind,
@@ -1328,6 +1329,7 @@ public final class AgentTools {
         return at;
     }
 
+    /** Apply a user-reviewed snapshot; the transaction rejects intervening note changes. */
     public synchronized JSONObject applyProposal(Proposal proposal, boolean asNew) {
         if (cancelled || proposal == null || proposals.get(proposal.token) != proposal)
             return error("PROPOSAL_EXPIRED");

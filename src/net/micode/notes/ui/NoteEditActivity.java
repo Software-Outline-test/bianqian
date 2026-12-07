@@ -1345,28 +1345,59 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         return hasChecked;
     }
 
-    @Override public boolean prepareAgent() { return !isFinishing() && mAgentResumed && saveNoteOrShowError(); }
-    @Override public void reloadAgentNote() {
-        if (isFinishing() || mWorkingNote == null) return;
+    /** Save the current draft before an agent transaction without moving the save checkpoint. */
+    @Override
+    public boolean prepareAgent() {
+        return !isFinishing() && mAgentResumed && saveNoteOrShowError();
+    }
+
+    @Override
+    public void reloadAgentNote() {
+        if (isFinishing() || mWorkingNote == null) {
+            return;
+        }
         long id = mWorkingNote.getNoteId();
         if (!DataUtils.visibleInNoteDatabase(getContentResolver(), id, Notes.TYPE_NOTE)) {
+            // A recycled note must not be recreated by this editor's exit autosave.
             mDiscardedOnExit = true;
             finish();
             return;
         }
         WorkingNote reloaded = WorkingNote.load(this, id);
-        if (reloaded == null) return;
+        if (reloaded == null) {
+            return;
+        }
         mWorkingNote = reloaded;
         mWorkingNote.setOnSettingStatusChangedListener(this);
         mUserQuery = null;
         initNoteScreen();
         invalidateOptionsMenu();
     }
-    @Override public long agentNoteId() { return mWorkingNote == null ? 0 : mWorkingNote.getNoteId(); }
-    @Override public boolean agentIsChecklist() { return mWorkingNote != null && mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST; }
-    @Override public String agentNoteTitle() { return mWorkingNote == null ? "" : mWorkingNote.getTitle(); }
-    @Override public String agentNoteBody() { getWorkingText(); return mWorkingNote == null || mWorkingNote.getContent()==null?"":mWorkingNote.getContent(); }
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+    @Override
+    public long agentNoteId() {
+        return mWorkingNote == null ? 0 : mWorkingNote.getNoteId();
+    }
+
+    @Override
+    public boolean agentIsChecklist() {
+        return mWorkingNote != null
+                && mWorkingNote.getCheckListMode() == TextNote.MODE_CHECK_LIST;
+    }
+
+    @Override
+    public String agentNoteTitle() {
+        return mWorkingNote == null ? "" : mWorkingNote.getTitle();
+    }
+
+    @Override
+    public String agentNoteBody() {
+        getWorkingText();
+        return mWorkingNote == null || mWorkingNote.getContent() == null
+                ? "" : mWorkingNote.getContent();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
         return AgentUi.shortcut(this, event) || super.dispatchKeyEvent(event);
     }
 

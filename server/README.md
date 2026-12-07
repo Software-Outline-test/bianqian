@@ -1,6 +1,8 @@
 # 便签 AI 网关
 
-本目录是 Android 客户端的配套服务，提供 `POST /v1/notes/transform` 和已鉴权的 `GET /v1/models`。支持智能整理、摘要、格式整理、待办提取及 DeepSeek 动态模型列表；没有内置模型密钥或伪装成模型结果的演示接口。
+本目录是 Android 客户端的配套服务，提供 `POST /v1/agent/step`、`POST /v1/notes/transform` 和已鉴权的 `GET /v1/models`。支持智能体工具规划、文字处理及动态模型列表。
+
+`app/`存放网关运行源码，`tests/`存放自动化测试，`tools/`存放开发用模型查询、评测命令及合成样例。下文命令均在`server`目录执行；工具用`python -m tools.模块名`启动，与运行服务分开。
 
 其他成员先完成初始化、填好自己的API Key后，模拟器测试可以双击项目根目录 `启动AI测试.cmd`。该工具创建本机 HTTPS 调试环境并自动配置专用模拟器，无需手动填写手机端设置。操作步骤见 [AI 功能测试指南](../doc/AI功能测试指南.md)；通用服务器部署继续按下文执行。
 
@@ -77,7 +79,7 @@ $env:AI_OUTPUT_TOKENS = '4096'
 填好 `.env` 后，也可以先在本机直接检查返回列表，不必先部署手机可访问的网关：
 
 ```powershell
-.\.venv\Scripts\python.exe list_models.py
+.\.venv\Scripts\python.exe -m tools.list_models
 ```
 
 需要机器可读结果时加 `--json`。该命令只查询模型元数据，不执行便签推理。
@@ -111,21 +113,21 @@ $env:AI_OUTPUT_TOKENS = '4096'
 
 服务器注入当前白名单工具定义，覆盖查询、文字／导图、参考方案、属性、待办单项、附件解除关联、可恢复删除与恢复、文件夹列表及分步选项。实际读写和原文修改授权由 Android 的受限工具控制；服务器无设备数据库访问权。提问必须独占一次回复，暂停后等待真实用户选择，不能模拟答案。每个步骤最多调用供应商一次，不自动重试；预留一倍上下文额度。Android 每次自动推进至多执行 8 步，因此每日请求限制按规划步骤计数，不能当作对话轮数。回退重选会产生新的规划请求。
 
-原 `/v1/notes/transform` 的两倍预留和最多一次重试保持原规则。工具参数按 Schema 校验，笔记内容视为数据；功能边界和设备端版本冲突保护见 `doc/LLM功能集成执行方案.md` 第 4 节。模型目录没有工具能力声明时不会虚构支持保证；实际不支持工具协议的模型返回失败。
+原 `/v1/notes/transform` 的两倍预留和最多一次重试保持原规则。工具参数按 Schema 校验，笔记内容视为数据；功能边界和设备端版本冲突保护见 [新增功能6](../新增功能6_小笺智能体与LLM便签管家功能.md) 第2、5节。模型目录没有工具能力声明时不会虚构支持保证；实际不支持工具协议的模型返回失败。
 
 ## 5. 自动化验证与真实效果评测
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe evaluate.py
+.\.venv\Scripts\python.exe -m tools.evaluate
 ```
 
-自动测试使用模拟供应商和内存 ASGI 请求，不会发起付费推理。`evaluate.py` 默认只校验 40 条合成样例的结构和分类，且不联网。
+自动测试使用模拟供应商和内存 ASGI 请求，不会发起付费推理。`tools.evaluate` 默认只校验40条合成样例的结构和分类，且不联网。
 
 需要真实评测时，配置 `AI_EVAL_GATEWAY` 为 HTTPS 网关根地址、`AI_EVAL_TOKEN` 为个人凭证，然后显式加上 `--live --limit 40`。这会真实调用模型并可能产生费用。报告包含合成样例、输出、耗时和人工评审字段；不能把结构检查通过视为事实准确率达标。
 
 ```powershell
-.\.venv\Scripts\python.exe evaluate.py --live --limit 40 --output evaluation-report.json
+.\.venv\Scripts\python.exe -m tools.evaluate --live --limit 40 --output evaluation-report.json
 ```
 
 评审者逐条核对 `expected_facts`、`expected_tasks` 与实际输出，记录事实保留、任务准确率／召回率和可用性。发布前仍需完成真实模型评测与实际 HTTPS 部署联调。

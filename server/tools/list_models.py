@@ -1,4 +1,4 @@
-"""Read-only discovery using server/.env; never runs model inference."""
+"""Run with python -m tools.list_models; query metadata without model inference."""
 import argparse
 import asyncio
 import json

@@ -13,6 +13,13 @@ $taskRes = Join-Path $taskLocal 'res'
 New-Item -ItemType Directory -Path $taskTls,(Join-Path $taskRes 'raw'),(Join-Path $taskRes 'xml') -Force | Out-Null
 Set-Location -LiteralPath $taskRoot
 
+# Use the tracked root configuration as the single build source; do not recreate stale templates.
+if (-not $NoBuild) {
+    foreach ($taskFile in @('build.gradle','settings.gradle','gradle.properties','gradlew.bat')) {
+        if (-not (Test-Path -LiteralPath $taskFile)) { throw ('Missing tracked build file: ' + $taskFile + '. Pull the complete MEQ_action branch.') }
+    }
+}
+
 $taskEnvironmentFile = Join-Path $taskRoot 'work\dev-environment.json'
 if (Test-Path -LiteralPath $taskEnvironmentFile) {
     $taskSavedEnvironment = Get-Content -LiteralPath $taskEnvironmentFile -Raw | ConvertFrom-Json
@@ -119,11 +126,7 @@ Write-Output 'Local HTTPS gateway is starting on 127.0.0.1:8765.'
 if ($LASTEXITCODE -ne 0) { throw 'Local HTTPS gateway readiness check failed.' }
 
 if (-not $NoBuild) {
-    foreach ($taskFile in @('build.gradle','settings.gradle','gradle.properties')) {
-        if (-not (Test-Path -LiteralPath $taskFile)) { Copy-Item -LiteralPath ('doc\build-templates\' + $taskFile + '.example') -Destination $taskFile }
-    }
     $taskGradle = Join-Path $taskRoot 'gradlew.bat'
-    if (-not (Test-Path -LiteralPath $taskGradle)) { throw 'The checked-in Gradle Wrapper is missing; pull the complete MEQ_action branch.' }
     $taskPreviousPreference = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'

@@ -1,4 +1,4 @@
-"""Validate synthetic fixtures by default. Network calls require explicit --live."""
+"""Run with python -m tools.evaluate; only --live enables paid model requests."""
 import argparse
 from collections import Counter
 import json
@@ -11,7 +11,7 @@ import httpx
 from app.config import load_config
 from app.prompts import PROMPT_VERSION
 from app.schemas import TransformRequest, TransformResponse, validate_result
-from evaluation_cases import build_cases
+from .evaluation_cases import build_cases
 
 
 def main():
