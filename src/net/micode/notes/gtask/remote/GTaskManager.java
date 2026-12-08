@@ -48,6 +48,11 @@ import java.util.Iterator;
 import java.util.Map;
 
 
+/**
+ * 协调本地便签与旧版 Google Tasks 的双向同步。
+ * 便签通过 GTASK_ID 对应远端任务，文件夹对应远端任务列表。
+ * GTaskClient 发送网络请求，SqlNote 与 SqlData 将同步数据写回本地。
+ */
 public class GTaskManager {
     private static final String TAG = GTaskManager.class.getSimpleName();
 
@@ -83,8 +88,10 @@ public class GTaskManager {
 
     private HashSet<Long> mLocalDeleteIdMap;
 
+    // 从远端 ID 查本地行 ID，下载便签时用它解析远端父列表对应的本地目录。
     private HashMap<String, Long> mGidToNid;
 
+    // 从本地行 ID 查远端 ID，上传或移动便签时用它定位目标任务列表。
     private HashMap<Long, String> mNidToGid;
 
     private GTaskManager() {
@@ -129,6 +136,7 @@ public class GTaskManager {
 
         try {
             GTaskClient client = GTaskClient.getInstance();
+            // 每次同步从空的远端更新队列开始。前一轮已经提交的操作可能仍保留在远端。
             client.resetUpdateArray();
 
             // login google task
@@ -146,6 +154,7 @@ public class GTaskManager {
             asyncTask.publishProgess(mContext.getString(R.string.sync_progress_syncing));
             syncContent();
         } catch (NetworkFailureException e) {
+            // 网络异常和动作异常分别转成不同结果码，由 GTaskASyncTask 选择提示。
             Log.e(TAG, e.toString());
             return STATE_NETWORK_ERROR;
         } catch (ActionFailureException e) {
@@ -165,9 +174,14 @@ public class GTaskManager {
             mSyncing = false;
         }
 
+        // 取消结果从正常退出路径返回。若先进入异常处理，调用方会收到对应的失败结果。
         return mCancelled ? STATE_SYNC_CANCELLED : STATE_SUCCESS;
     }
 
+    /**
+     * 先读取专用元数据列表，再按远端任务 ID 将元数据关联到普通任务。
+     * 这些 JSON 数据可用于恢复远端任务文本之外的本地便签字段。
+     */
     private void initGTaskList() throws NetworkFailureException {
         if (mCancelled)
             return;
@@ -247,6 +261,10 @@ public class GTaskManager {
         }
     }
 
+    /**
+     * 先处理本地回收站，再同步文件夹，最后匹配两端的便签。
+     * 已匹配的远端项会从映射中移除，剩下的项按远端新增写入本地。
+     */
     private void syncContent() throws NetworkFailureException {
         int syncType;
         Cursor c = null;
@@ -274,6 +292,7 @@ public class GTaskManager {
                         doContentSync(Node.SYNC_ACTION_DEL_REMOTE, node, c);
                     }
 
+                    // 回收站记录先用于匹配远端删除，随后加入本地清理批次。
                     mLocalDeleteIdMap.add(c.getLong(SqlNote.ID_COLUMN));
                 }
             } else {
@@ -305,6 +324,7 @@ public class GTaskManager {
                         mNidToGid.put(c.getLong(SqlNote.ID_COLUMN), gid);
                         syncType = node.getSyncAction(c);
                     } else {
+                        // 远端集合中未匹配到任务时，用本地是否保存过远端 ID 区分新增与远端删除。
                         if (c.getString(SqlNote.GTASK_ID_COLUMN).trim().length() == 0) {
                             // local add
                             syncType = Node.SYNC_ACTION_ADD_REMOTE;
@@ -337,6 +357,8 @@ public class GTaskManager {
         // mCancelled can be set by another thread, so we neet to check one by
         // one
         // clear local delete table
+        // 先清理本地待删记录，再在下一步提交尚在队列中的远端更新并刷新同步标记。
+        // 任一阶段失败时，前面已完成的数据库写入或远端请求不会统一回滚。
         if (!mCancelled) {
             if (!DataUtils.batchDeleteNotes(mContentResolver, mLocalDeleteIdMap)) {
                 throw new ActionFailureException("failed to batch-delete local deleted notes");
@@ -346,11 +368,15 @@ public class GTaskManager {
         // refresh local sync id
         if (!mCancelled) {
             GTaskClient.getInstance().commitUpdate();
+            // 远端批量更新完成后重新读取任务，使用远端返回的最新修改时间更新本地基线。
             refreshLocalSyncId();
         }
 
     }
 
+    /**
+     * 先建立本地文件夹与远端任务列表的对应关系，后续同步任务时用它确定归属。
+     */
     private void syncFolder() throws NetworkFailureException {
         Cursor c = null;
         String gid;
@@ -361,6 +387,7 @@ public class GTaskManager {
             return;
         }
 
+        // 根目录先按本地固定 ID 读取并建立对应关系，远端名称使用协议中的 Default 名称。
         // for root folder
         try {
             c = mContentResolver.query(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI,
@@ -390,6 +417,7 @@ public class GTaskManager {
             }
         }
 
+        // 通话记录目录使用专用的远端名称，已找到对应列表时只在名称不符时更新。
         // for call-note folder
         try {
             c = mContentResolver.query(Notes.CONTENT_NOTE_URI, SqlNote.PROJECTION_NOTE, "(_id=?)",
@@ -424,6 +452,7 @@ public class GTaskManager {
             }
         }
 
+        // 普通目录按本地记录保存的远端 ID 匹配，再由 TaskList 判断更新方向。
         // for local existing folders
         try {
             c = mContentResolver.query(Notes.CONTENT_NOTE_URI, SqlNote.PROJECTION_NOTE,
@@ -460,6 +489,7 @@ public class GTaskManager {
             }
         }
 
+        // 处理仍未匹配的远端列表，先建立本地目录和映射，后续才可写入它们的便签。
         // for remote add folders
         Iterator<Map.Entry<String, TaskList>> iter = mGTaskListHashMap.entrySet().iterator();
         while (iter.hasNext()) {
@@ -512,6 +542,7 @@ public class GTaskManager {
             case Node.SYNC_ACTION_UPDATE_CONFLICT:
                 // merging both modifications maybe a good idea
                 // right now just use local update simply
+                // 两端均有变更时，以本地版本更新远端任务。
                 updateRemoteNode(node, c);
                 break;
             case Node.SYNC_ACTION_NONE:
@@ -522,12 +553,14 @@ public class GTaskManager {
         }
     }
 
+    // 用远端任务或列表创建本地记录，并在取得本地 ID 后建立双向映射。
     private void addLocalNode(Node node) throws NetworkFailureException {
         if (mCancelled) {
             return;
         }
 
         SqlNote sqlNote;
+        // 默认和通话任务列表绑定已有的系统目录，其他远端列表在本地根目录下创建普通文件夹。
         if (node instanceof TaskList) {
             if (node.getName().equals(
                     GTaskStringUtils.MIUI_FOLDER_PREFFIX + GTaskStringUtils.FOLDER_DEFAULT)) {
@@ -548,6 +581,7 @@ public class GTaskManager {
                     JSONObject note = js.getJSONObject(GTaskStringUtils.META_HEAD_NOTE);
                     if (note.has(NoteColumns.ID)) {
                         long id = note.getLong(NoteColumns.ID);
+                        // 远端元数据携带的便签 ID 若已被本机占用，就移除它并让本地数据库重新分配。
                         if (DataUtils.existInNoteDatabase(mContentResolver, id)) {
                             // the id is not available, have to create a new one
                             note.remove(NoteColumns.ID);
@@ -561,6 +595,7 @@ public class GTaskManager {
                         JSONObject data = dataArray.getJSONObject(i);
                         if (data.has(DataColumns.ID)) {
                             long dataId = data.getLong(DataColumns.ID);
+                            // 正文和通话数据的行 ID 也单独查重，避免占用其他便签的数据行。
                             if (DataUtils.existInDataDatabase(mContentResolver, dataId)) {
                                 // the data id is not available, have to create
                                 // a new one
@@ -576,6 +611,7 @@ public class GTaskManager {
             }
             sqlNote.setContent(js);
 
+            // 从远端任务当前的父列表换算目录 ID，并以它覆盖元数据中保存的父目录。
             Long parentId = mGidToNid.get(((Task) node).getParent().getGid());
             if (parentId == null) {
                 Log.e(TAG, "cannot find task's parent id locally");
@@ -596,6 +632,7 @@ public class GTaskManager {
         updateRemoteMeta(node.getGid(), sqlNote);
     }
 
+    // 把远端内容合入已有本地记录，重算目录归属后启用版本校验写入。
     private void updateLocalNode(Node node, Cursor c) throws NetworkFailureException {
         if (mCancelled) {
             return;
@@ -619,6 +656,7 @@ public class GTaskManager {
         updateRemoteMeta(node.getGid(), sqlNote);
     }
 
+    // 按本地记录类型创建远端任务或匹配任务列表，再保存关联用的 GTask ID。
     private void addRemoteNode(Node node, Cursor c) throws NetworkFailureException {
         if (mCancelled) {
             return;
@@ -656,6 +694,7 @@ public class GTaskManager {
             else
                 folderName += sqlNote.getSnippet();
 
+            // 没有按远端 ID 匹配时先尝试复用同名任务列表，找不到才创建新列表。
             Iterator<Map.Entry<String, TaskList>> iter = mGTaskListHashMap.entrySet().iterator();
             while (iter.hasNext()) {
                 Map.Entry<String, TaskList> entry = iter.next();
@@ -692,6 +731,7 @@ public class GTaskManager {
         mNidToGid.put(sqlNote.getId(), n.getGid());
     }
 
+    // 从本地值准备远端更新，同时检查便签是否需要移动到另一个远端列表。
     private void updateRemoteNode(Node node, Cursor c) throws NetworkFailureException {
         if (mCancelled) {
             return;
@@ -730,6 +770,7 @@ public class GTaskManager {
         sqlNote.commit(true);
     }
 
+    // 用任务的远端 ID 定位补充元数据，已有记录排队更新，缺少时单独创建。
     private void updateRemoteMeta(String gid, SqlNote sqlNote) throws NetworkFailureException {
         if (sqlNote != null && sqlNote.isNoteType()) {
             MetaData metaData = mMetaHashMap.get(gid);
@@ -770,6 +811,7 @@ public class GTaskManager {
                     if (node != null) {
                         mGTaskHashMap.remove(gid);
                         ContentValues values = new ContentValues();
+                        // 保存本次同步后的远端修改时间，供下次同步判断远端是否有变化。
                         values.put(NoteColumns.SYNC_ID, node.getLastModified());
                         mContentResolver.update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI,
                                 c.getLong(SqlNote.ID_COLUMN)), values, null, null);
@@ -794,6 +836,8 @@ public class GTaskManager {
         return GTaskClient.getInstance().getSyncAccount().name;
     }
 
+    // 取消只设置标记，由同步线程在步骤入口和提交前检查。
+    // 已经发出的请求和已写入的数据仍按各自的结果保留。
     public void cancelSync() {
         mCancelled = true;
     }

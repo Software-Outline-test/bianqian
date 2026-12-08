@@ -78,6 +78,11 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.HashSet;
 
+/**
+ * 便签应用的启动入口，也是文件夹和便签共用的列表页。
+ * 页面根据当前文件夹 ID 查询数据，结果交给 {@link NotesListAdapter}。
+ * 点击文件夹会切换查询范围，点击便签或新建按钮会进入 {@link NoteEditActivity}。
+ */
 public class NotesListActivity extends Activity implements OnClickListener, OnItemLongClickListener {
     private static final int FOLDER_NOTE_LIST_QUERY_TOKEN = 0;
 
@@ -95,6 +100,8 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         NOTE_LIST, SUB_FOLDER, CALL_RECORD_FOLDER
     };
 
+    // mState 决定页面行为和菜单，mCurrentFolderId 决定查询范围。
+    // 新增目录入口时要同时检查进入和返回路径上的这两个值。
     private ListEditState mState;
 
     private BackgroundQueryHandler mBackgroundQueryHandler;
@@ -127,6 +134,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     private static final String NORMAL_SELECTION = NoteColumns.PARENT_ID + "=?";
 
+    // 根列表隐藏系统文件夹，但有通话便签时会显示通话记录文件夹。
     private static final String ROOT_FOLDER_SELECTION = "(" + NoteColumns.TYPE + "<>"
             + Notes.TYPE_SYSTEM + " AND " + NoteColumns.PARENT_ID + "=?)" + " OR ("
             + NoteColumns.ID + "=" + Notes.ID_CALL_RECORD_FOLDER + " AND "
@@ -147,6 +155,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         setAppInfoFromRawRes();
     }
 
+    // 编辑页报告有保存结果时清空旧游标，列表在 onStart() 中发起查询。
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (resultCode == RESULT_OK
@@ -195,6 +204,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     ResourceParser.RED);
             note.setWorkingText(sb.toString());
             if (note.saveNote()) {
+                // saveNote() 返回 true 时记录初始化状态。该返回值未校验正文写入结果。
                 sp.edit().putBoolean(PREFERENCE_ADD_INTRODUCTION, true).commit();
             } else {
                 Log.e(TAG, "Save introduction note error");
@@ -203,6 +213,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         }
     }
 
+    // 列表首次显示或从停止状态重返时，会按当前文件夹重新加载查询结果。
     @Override
     protected void onStart() {
         super.onStart();
@@ -252,6 +263,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
             mNotesListView.setLongClickable(false);
             mAddNewNote.setVisibility(View.GONE);
 
+            // 批量栏的下拉按钮来自布局，只有全选开关。移动和删除另从 ActionMode 菜单加载。
             View customView = LayoutInflater.from(NotesListActivity.this).inflate(
                     R.layout.note_list_dropdown_menu, null);
             mode.setCustomView(customView);
@@ -269,6 +281,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
             return true;
         }
 
+        // 用适配器的实时选中数刷新按钮，并复用同一个菜单项切换全选／取消全选。
         private void updateMenu() {
             int selectedCount = mNotesListAdapter.getSelectedCount();
             // Update dropdown menu
@@ -296,6 +309,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
             return false;
         }
 
+        // 退出批量模式会丢弃位置勾选，并恢复长按和新建按钮。
         public void onDestroyActionMode(ActionMode mode) {
             mNotesListAdapter.setChoiceMode(false);
             mNotesListView.setLongClickable(true);
@@ -346,6 +360,8 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         }
     }
 
+    // 新建按钮盖在列表底部。按到按钮透明区且下方有列表项时，
+    // 把触摸坐标转换到列表坐标系，并将这一串事件交给列表。
     private class NewNoteOnTouchListener implements OnTouchListener {
 
         public boolean onTouch(View v, MotionEvent event) {
@@ -377,6 +393,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                                 - mNotesListView.getFooterViewsCount());
                         if (view != null && view.getBottom() > start
                                 && (view.getTop() < (start + 94))) {
+                            // 记录按钮内起点和换算后的列表 Y 坐标，供后续移动事件使用。
                             mOriginY = (int) event.getY();
                             mDispatchY = eventY;
                             event.setLocation(event.getX(), mDispatchY);
@@ -395,6 +412,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     break;
                 }
                 default: {
+                    // 抬手或取消也要送给收到按下事件的列表，同时结束本次转发。
                     if (mDispatch) {
                         event.setLocation(event.getX(), mDispatchY);
                         mDispatch = false;
@@ -408,6 +426,11 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     };
 
+    /**
+     * 首次显示列表、进入文件夹和返回根目录时都通过这里查询。
+     * 查询由 AsyncQueryHandler 执行，完成后用新游标更新适配器。
+     * 结果先按类型排序，同类型中最近修改的记录排在前面。
+     */
     private void startAsyncNotesListQuery() {
         String selection = (mCurrentFolderId == Notes.ID_ROOT_FOLDER) ? ROOT_FOLDER_SELECTION
                 : NORMAL_SELECTION;
@@ -425,7 +448,9 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         @Override
         protected void onQueryComplete(int token, Object cookie, Cursor cursor) {
             switch (token) {
+                // 查询 token 区分主列表结果和移动时的目标目录。主列表直接把结果交给适配器。
                 case FOLDER_NOTE_LIST_QUERY_TOKEN:
+                    // 主列表游标交给适配器持有，替换时由 changeCursor() 关闭旧游标。
                     mNotesListAdapter.changeCursor(cursor);
                     break;
                 case FOLDER_LIST_QUERY_TOKEN:
@@ -444,6 +469,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     private void showFolderListMenu(Cursor cursor) {
         AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
         builder.setTitle(R.string.menu_title_select_folder);
+        // 目标列表显示的是候选目录。which 是对话框行号，真正写入的父目录 ID 来自该行。
         final FoldersListAdapter adapter = new FoldersListAdapter(this, cursor);
         builder.setAdapter(adapter, new DialogInterface.OnClickListener() {
 
@@ -459,9 +485,13 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                 mModeCallBack.finishActionMode();
             }
         });
+        // 移动对话框在选中目标时仍要读取游标，当前代码没有在关闭对话框时显式释放它。
         builder.show();
     }
 
+    /**
+     * 新建时传当前文件夹 ID 作为保存位置，便签 ID 在首次写入时生成。
+     */
     private void createNewNote() {
         Intent intent = new Intent(this, NoteEditActivity.class);
         intent.setAction(Intent.ACTION_INSERT_OR_EDIT);
@@ -469,9 +499,14 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         this.startActivityForResult(intent, REQUEST_CODE_NEW_NODE);
     }
 
+    /**
+     * 未配置同步账号时直接删除。配置账号后先把记录移入回收站，
+     * 保留便签及远端任务 ID，供 GTaskManager 下次同步时处理远端删除。
+     */
     private void batchDelete() {
         new AsyncTask<Void, Void, HashSet<AppWidgetAttribute>>() {
             protected HashSet<AppWidgetAttribute> doInBackground(Void... unused) {
+                // 删除会使关联便签从小组件查询结果中消失，先记录需要刷新的小组件。
                 HashSet<AppWidgetAttribute> widgets = mNotesListAdapter.getSelectedWidget();
                 if (!isSyncMode()) {
                     // if not synced, delete notes directly
@@ -506,6 +541,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         }.execute();
     }
 
+    // 文件夹操作只提交目录 ID，目录下记录的删除或迁移由 SQLite 触发器处理。
     private void deleteFolder(long folderId) {
         if (folderId == Notes.ID_ROOT_FOLDER) {
             Log.e(TAG, "Wrong folder id, should not happen " + folderId);
@@ -533,6 +569,9 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         }
     }
 
+    /**
+     * 打开已有便签只需传便签 ID，编辑页用它读取属性和正文。
+     */
     private void openNode(NoteItemData data) {
         Intent intent = new Intent(this, NoteEditActivity.class);
         intent.setAction(Intent.ACTION_VIEW);
@@ -540,6 +579,9 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         this.startActivityForResult(intent, REQUEST_CODE_OPEN_NODE);
     }
 
+    /**
+     * 列表页复用同一布局显示文件夹内容，先更新查询范围，再更新标题和菜单状态。
+     */
     private void openFolder(NoteItemData data) {
         mCurrentFolderId = data.getId();
         startAsyncNotesListQuery();
@@ -579,6 +621,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         inputMethodManager.hideSoftInputFromWindow(view.getWindowToken(), 0);
     }
 
+    // 创建和改名共用名称输入框，改名时用长按选中的文件夹作为更新目标。
     private void showCreateOrModifyFolderDialog(final boolean create) {
         final AlertDialog.Builder builder = new AlertDialog.Builder(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_edit_text, null);
@@ -605,11 +648,13 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         });
 
         final Dialog dialog = builder.setView(view).show();
+        // 对话框显示后再给确定按钮设置点击监听，使名称校验失败时可以保留输入框。
         final Button positive = (Button)dialog.findViewById(android.R.id.button1);
         positive.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
                 hideSoftInput(etName);
                 String name = etName.getText().toString();
+                // 重名校验查找所有可见文件夹，也会匹配改名目标原来的名称。
                 if (DataUtils.checkVisibleFolderName(mContentResolver, name)) {
                     Toast.makeText(NotesListActivity.this, getString(R.string.folder_exist, name),
                             Toast.LENGTH_LONG).show();
@@ -621,6 +666,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                         ContentValues values = new ContentValues();
                         values.put(NoteColumns.SNIPPET, name);
                         values.put(NoteColumns.TYPE, Notes.TYPE_FOLDER);
+                        // 改名只更新目标文件夹记录，并标记为本地修改以便同步发现。
                         values.put(NoteColumns.LOCAL_MODIFIED, 1);
                         mContentResolver.update(Notes.CONTENT_NOTE_URI, values, NoteColumns.ID
                                 + "=?", new String[] {
@@ -631,6 +677,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                     ContentValues values = new ContentValues();
                     values.put(NoteColumns.SNIPPET, name);
                     values.put(NoteColumns.TYPE, Notes.TYPE_FOLDER);
+                    // 新建时没有显式设置父目录，使用数据库中指向根目录的默认值。
                     mContentResolver.insert(Notes.CONTENT_NOTE_URI, values);
                 }
                 dialog.dismiss();
@@ -664,6 +711,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
         });
     }
 
+    // 从子目录返回时复用同一个列表页，恢复根目录状态后重新查询。
     @Override
     public void onBackPressed() {
         switch (mState) {
@@ -763,6 +811,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
         menu.clear();
+        // 根目录、子文件夹、通话记录分别使用菜单资源，事件统一按 item ID 分派。
         if (mState == ListEditState.NOTE_LIST) {
             getMenuInflater().inflate(R.menu.note_list, menu);
             // set sync or sync_cancel
@@ -820,10 +869,12 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     @Override
     public boolean onSearchRequested() {
+        // 请求系统搜索。应用默认的 searchable Activity 在 Manifest 中指向 NoteEditActivity。
         startSearch(null, false, null /* appData */, false);
         return true;
     }
 
+    // 后台线程执行文件写入，完成后由列表页根据结果码显示提示或文件位置。
     private void exportNoteToText() {
         final BackupUtils backup = BackupUtils.getInstance(NotesListActivity.this);
         new AsyncTask<Void, Void, Integer>() {
@@ -835,6 +886,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
             @Override
             protected void onPostExecute(Integer result) {
+                // 结果码区分外部存储不可用、导出成功和创建输出失败。
                 if (result == BackupUtils.STATE_SD_CARD_UNMOUONTED) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(NotesListActivity.this);
                     builder.setTitle(NotesListActivity.this
@@ -917,6 +969,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
 
     }
 
+    // 移动目标排除回收站下的文件夹和当前目录，在子目录中操作时额外显示根目录。
     private void startQueryDestinationFolders() {
         String selection = NoteColumns.TYPE + "=? AND " + NoteColumns.PARENT_ID + "<>? AND " + NoteColumns.ID + "<>?";
         selection = (mState == ListEditState.NOTE_LIST) ? selection:
@@ -938,6 +991,7 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
     public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
         if (view instanceof NotesListItem) {
             mFocusNoteDataItem = ((NotesListItem) view).getItemData();
+            // 长按便签启动批量操作并选中首项，长按普通文件夹则准备独立的上下文菜单。
             if (mFocusNoteDataItem.getType() == Notes.TYPE_NOTE && !mNotesListAdapter.isInChoiceMode()) {
                 if (mNotesListView.startActionMode(mModeCallBack) != null) {
                     mModeCallBack.onItemCheckedStateChanged(null, position, id, true);

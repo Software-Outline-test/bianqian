@@ -65,8 +65,10 @@ public class NotesPreferenceActivity extends PreferenceActivity {
 
     private GTaskReceiver mReceiver;
 
+    // 打开账号选择框时保存系统账号快照，用于识别随后新增的账号。
     private Account[] mOriAccounts;
 
+    // 点击添加账号后，每次恢复设置页时都会检查是否新增了账号。重新打开账号选择框时重置此标记。
     private boolean mHasAddedAccount;
 
     @Override
@@ -81,6 +83,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         mReceiver = new GTaskReceiver();
         IntentFilter filter = new IntentFilter();
         filter.addAction(GTaskSyncService.GTASK_SERVICE_BROADCAST_NAME);
+        // 设置页存活期间接收同步状态广播，并在 onDestroy() 中解除注册。
         registerReceiver(mReceiver, filter);
 
         mOriAccounts = null;
@@ -96,6 +99,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         // account
         if (mHasAddedAccount) {
             Account[] accounts = getGoogleAccounts();
+            // 只有系统账号数量增加时，才按名称寻找未出现在旧快照中的第一个账号。
             if (mOriAccounts != null && accounts.length > mOriAccounts.length) {
                 for (Account accountNew : accounts) {
                     boolean found = false;
@@ -154,6 +158,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         mAccountCategory.addPreference(accountPref);
     }
 
+    // 按钮根据服务是否正在同步切换开始和取消操作，状态栏显示进度或最近成功时间。
     private void loadSyncButton() {
         Button syncButton = (Button) findViewById(R.id.preference_sync_button);
         TextView lastSyncTimeView = (TextView) findViewById(R.id.prefenerece_sync_status_textview);
@@ -174,6 +179,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
                 }
             });
         }
+        // 按钮是否可用取决于应用保存的账号名，当前系统账号是否仍存在由登录阶段另行检查。
         syncButton.setEnabled(!TextUtils.isEmpty(getSyncAccountName(this)));
 
         // set last sync time
@@ -198,6 +204,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         loadSyncButton();
     }
 
+    // 从系统账号列表生成选项，并按应用保存的账号名标记当前选中项。
     private void showSelectAccountAlertDialog() {
         AlertDialog.Builder dialogBuilder = new AlertDialog.Builder(this);
 
@@ -288,6 +295,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         return accountManager.getAccountsByType("com.google");
     }
 
+    // 切换账号先更新偏好设置，再异步清除本地记录与旧远端任务的关联。
     private void setSyncAccount(String account) {
         if (!getSyncAccountName(this).equals(account)) {
             SharedPreferences settings = getSharedPreferences(PREFERENCE_NAME, Context.MODE_PRIVATE);
@@ -303,6 +311,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
             setLastSyncTime(this, 0);
 
             // clean up local gtask related info
+            // 清除旧账号的远端任务 ID 和同步时间戳，下一轮同步将为本地便签重新建立关联。
             new Thread(new Runnable() {
                 public void run() {
                     ContentValues values = new ContentValues();
@@ -318,6 +327,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         }
     }
 
+    // 移除应用的同步配置只清除偏好和关联字段，本地便签和系统账号仍保留。
     private void removeSyncAccount() {
         SharedPreferences settings = getSharedPreferences(PREFERENCE_NAME, Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = settings.edit();
@@ -360,6 +370,7 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         return settings.getLong(PREFERENCE_LAST_SYNC_TIME, 0);
     }
 
+    // 同步服务广播到达时先更新按钮和状态。任务仍在执行时，显示广播里的进度文字。
     private class GTaskReceiver extends BroadcastReceiver {
 
         @Override

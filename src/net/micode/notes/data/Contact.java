@@ -25,6 +25,7 @@ import android.util.Log;
 
 import java.util.HashMap;
 
+// 通过系统联系人数据把号码解析成显示名。命中后按传入号码缓存，后续列表绑定会直接复用缓存中的姓名。
 public class Contact {
     private static HashMap<String, String> sContactCache;
     private static final String TAG = "Contact";
@@ -45,6 +46,7 @@ public class Contact {
             return sContactCache.get(phoneNumber);
         }
 
+        // 联系人查找同时使用号码匹配和来电号码索引缩小候选范围。
         String selection = CALLER_ID_SELECTION.replace("+",
                 PhoneNumberUtils.toCallerIDMinMatch(phoneNumber));
         Cursor cursor = context.getContentResolver().query(

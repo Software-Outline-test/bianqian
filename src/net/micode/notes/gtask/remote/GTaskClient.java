@@ -61,6 +61,7 @@ import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
 
 
+// 旧版 Google Tasks 通信层。把 Task 和 TaskList 构造的动作封装为请求，由 GTaskManager 决定什么时候创建、更新、移动或删除。
 public class GTaskClient {
     private static final String TAG = GTaskClient.class.getSimpleName();
 
@@ -109,9 +110,11 @@ public class GTaskClient {
         return mInstance;
     }
 
+    // 在尝试登录服务前检查会话时间和账号，满足复用条件时直接返回。
     public boolean login(Activity activity) {
         // we suppose that the cookie would expire after 5 minutes
         // then we need to re-login
+        // 五分钟是客户端判断是否重登的本地阈值。
         final long interval = 1000 * 60 * 5;
         if (mLastLoginTime + interval < System.currentTimeMillis()) {
             mLoggedin = false;
@@ -137,6 +140,7 @@ public class GTaskClient {
         }
 
         // login with custom domain if necessary
+        // 非 Gmail 账号先尝试所属域名的服务地址，失败后再走通用地址。
         if (!(mAccount.name.toLowerCase().endsWith("gmail.com") || mAccount.name.toLowerCase()
                 .endsWith("googlemail.com"))) {
             StringBuilder url = new StringBuilder(GTASK_URL).append("a/");
@@ -164,6 +168,7 @@ public class GTaskClient {
         return true;
     }
 
+    // 按设置页保存的名字从系统账号中找到对应项，并向 AccountManager 请求同步凭据。
     private String loginGoogleAccount(Activity activity, boolean invalidateToken) {
         String authToken;
         AccountManager accountManager = AccountManager.get(activity);
@@ -197,6 +202,7 @@ public class GTaskClient {
             authToken = authTokenBundle.getString(AccountManager.KEY_AUTHTOKEN);
             if (invalidateToken) {
                 accountManager.invalidateAuthToken("com.google", authToken);
+                // 递归调用尝试取得新凭据，但当前实现丢弃了它的返回值，外层仍返回失效前的值。
                 loginGoogleAccount(activity, false);
             }
         } catch (Exception e) {
@@ -207,6 +213,7 @@ public class GTaskClient {
         return authToken;
     }
 
+    // 当前凭据登录失败后，执行一次凭据失效处理并重试。
     private boolean tryToLoginGtask(Activity activity, String authToken) {
         if (!loginGtask(authToken)) {
             // maybe the auth token is out of date, now let's invalidate the
@@ -251,6 +258,7 @@ public class GTaskClient {
                     hasAuthCookie = true;
                 }
             }
+            // 缺少预期 Cookie 只记录警告，登录仍会继续解析服务端返回的版本信息。
             if (!hasAuthCookie) {
                 Log.w(TAG, "it seems that there is no auth cookie");
             }
@@ -266,6 +274,7 @@ public class GTaskClient {
                 jsString = resString.substring(begin + jsBegin.length(), end);
             }
             JSONObject js = new JSONObject(jsString);
+            // 从登录响应内嵌的初始化数据取得协议版本，后续动作请求会携带它。
             mClientVersion = js.getLong("v");
         } catch (JSONException e) {
             Log.e(TAG, e.toString());
@@ -280,6 +289,7 @@ public class GTaskClient {
         return true;
     }
 
+    // 动作号来自客户端递增计数器，用于标识发送的动作。实体 ID 来自远端。
     private int getActionId() {
         return mActionId++;
     }
@@ -291,6 +301,7 @@ public class GTaskClient {
         return httpPost;
     }
 
+    // 按响应头处理压缩，再读取文本交给调用方解析。
     private String getResponseContent(HttpEntity entity) throws IOException {
         String contentEncoding = null;
         if (entity.getContentEncoding() != null) {
@@ -299,6 +310,7 @@ public class GTaskClient {
         }
 
         InputStream input = entity.getContent();
+        // 这里支持 gzip 和 deflate，其余响应直接从原始流读取。
         if (contentEncoding != null && contentEncoding.equalsIgnoreCase("gzip")) {
             input = new GZIPInputStream(entity.getContent());
         } else if (contentEncoding != null && contentEncoding.equalsIgnoreCase("deflate")) {
@@ -332,6 +344,7 @@ public class GTaskClient {
         HttpPost httpPost = createHttpPost();
         try {
             LinkedList<BasicNameValuePair> list = new LinkedList<BasicNameValuePair>();
+            // 协议把 JSON 动作列表装进表单字段 r，响应再由本方法解析成 JSON 对象。
             list.add(new BasicNameValuePair("r", js.toString()));
             UrlEncodedFormEntity entity = new UrlEncodedFormEntity(list, "UTF-8");
             httpPost.setEntity(entity);
@@ -360,6 +373,7 @@ public class GTaskClient {
         }
     }
 
+    // 先送出已排队的更新，再单独创建任务。服务端返回的新 ID 写回 Task，供后续建立关联。
     public void createTask(Task task) throws NetworkFailureException {
         commitUpdate();
         try {
@@ -412,6 +426,8 @@ public class GTaskClient {
         }
     }
 
+    // 提交此前 addUpdateNode() 累积的更新。创建、移动和删除方法另行发送请求，
+    // 所以同步过程中可能已有远端变更，等到这里只会发送剩余的队列。
     public void commitUpdate() throws NetworkFailureException {
         if (mUpdateArray != null) {
             try {
@@ -436,7 +452,7 @@ public class GTaskClient {
     public void addUpdateNode(Node node) throws NetworkFailureException {
         if (node != null) {
             // too many update items may result in an error
-            // set max to 10 items
+            // 阈值在追加当前动作之前检查。现有条件允许队列先达到 11 条，再触发提交。
             if (mUpdateArray != null && mUpdateArray.length() > 10) {
                 commitUpdate();
             }
@@ -447,6 +463,7 @@ public class GTaskClient {
         }
     }
 
+    // 移动请求总带来源列表和目标父项。跨列表移动还带目标列表，同列表则可能带前一项。
     public void moveTask(Task task, TaskList preParent, TaskList curParent)
             throws NetworkFailureException {
         commitUpdate();

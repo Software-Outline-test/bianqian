@@ -29,6 +29,8 @@ import android.content.DialogInterface.OnClickListener;
 import android.text.format.DateFormat;
 import android.text.format.DateUtils;
 
+// 选择器的变化先写到弹窗自己的 Calendar，仅更新标题预览。
+// 按确定时才把时间戳交给编辑页。取消按钮没有设置提交回调。
 public class DateTimePickerDialog extends AlertDialog implements OnClickListener {
 
     private Calendar mDate = Calendar.getInstance();
@@ -64,6 +66,7 @@ public class DateTimePickerDialog extends AlertDialog implements OnClickListener
         updateTitle(mDate.getTimeInMillis());
     }
 
+    // 这里保存弹窗标题的格式设置，选择器的制式另由 DateTimePicker 管理。
     public void set24HourView(boolean is24HourView) {
         mIs24HourView = is24HourView;
     }
@@ -77,6 +80,7 @@ public class DateTimePickerDialog extends AlertDialog implements OnClickListener
             DateUtils.FORMAT_SHOW_YEAR |
             DateUtils.FORMAT_SHOW_DATE |
             DateUtils.FORMAT_SHOW_TIME;
+        // 当前两个分支都请求 24 小时格式。修改标题制式时应同时核对滚轮显示。
         flag |= mIs24HourView ? DateUtils.FORMAT_24HOUR : DateUtils.FORMAT_24HOUR;
         setTitle(DateUtils.formatDateTime(this.getContext(), date, flag));
     }

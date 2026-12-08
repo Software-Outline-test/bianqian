@@ -118,8 +118,10 @@ public class SqlNote {
 
     private long mVersion;
 
+    // 保存与当前便签快照不同的字段，供 commit() 交给本地 Provider。
     private ContentValues mDiffNoteValues;
 
+    // 保存当前便签关联的数据行，匹配远端正文或通话数据时按数据行 ID 查找。
     private ArrayList<SqlData> mDataList;
 
     public SqlNote(Context context) {
@@ -200,6 +202,7 @@ public class SqlNote {
         mVersion = c.getLong(VERSION_COLUMN);
     }
 
+    // 以当前便签 ID 查询关联数据行并重建 SqlData 列表。
     private void loadDataContent() {
         Cursor c = null;
         mDataList.clear();
@@ -226,9 +229,12 @@ public class SqlNote {
         }
     }
 
+    // 远端元数据按 note 对象与 data 数组还原。
+    // 需要跨设备保留的新增字段，要同时检查本类的投影、此处的读取和 getContent() 的序列化。
     public boolean setContent(JSONObject js) {
         try {
             JSONObject note = js.getJSONObject(GTaskStringUtils.META_HEAD_NOTE);
+            // 系统文件夹不接受远端属性覆盖，普通文件夹只从元数据取名称和类型。
             if (note.getInt(NoteColumns.TYPE) == Notes.TYPE_SYSTEM) {
                 Log.w(TAG, "cannot set system folder");
             } else if (note.getInt(NoteColumns.TYPE) == Notes.TYPE_FOLDER) {
@@ -254,6 +260,7 @@ public class SqlNote {
                 }
                 mId = id;
 
+                // 远端缺失的字段按本地默认值处理，例如缺少提醒时间时使用零。
                 long alertDate = note.has(NoteColumns.ALERTED_DATE) ? note
                         .getLong(NoteColumns.ALERTED_DATE) : 0;
                 if (mIsCreate || mAlertDate != alertDate) {
@@ -334,6 +341,7 @@ public class SqlNote {
                 for (int i = 0; i < dataArray.length(); i++) {
                     JSONObject data = dataArray.getJSONObject(i);
                     SqlData sqlData = null;
+                    // 元数据里有数据行 ID 时先尝试复用本地行，找不到时为它创建待插入对象。
                     if (data.has(DataColumns.ID)) {
                         long dataId = data.getLong(DataColumns.ID);
                         for (SqlData temp : mDataList) {
@@ -440,8 +448,10 @@ public class SqlNote {
         return mType == Notes.TYPE_NOTE;
     }
 
+    // 先写便签行，再写关联数据行，完成后重读数据库中的值。
     public void commit(boolean validateVersion) {
         if (mIsCreate) {
+            // 缺少有效本地 ID 时从插入字段移除占位值，由 SQLite 分配行 ID。
             if (mId == INVALID_ID && mDiffNoteValues.containsKey(NoteColumns.ID)) {
                 mDiffNoteValues.remove(NoteColumns.ID);
             }
@@ -468,6 +478,7 @@ public class SqlNote {
                 throw new IllegalStateException("Try to update note with invalid id");
             }
             if (mDiffNoteValues.size() > 0) {
+                // 便签属性更新前先推进预期版本，后续关联数据写入会用它校验主记录。
                 mVersion ++;
                 int result = 0;
                 if (!validateVersion) {
@@ -482,6 +493,7 @@ public class SqlNote {
                                     String.valueOf(mId), String.valueOf(mVersion)
                             });
                 }
+                // 便签行更新未命中时记录日志。后续仍会传入版本值，只有开启版本校验并更新已有数据行时才使用该条件。
                 if (result == 0) {
                     Log.w(TAG, "there is no update. maybe user updates note when syncing");
                 }

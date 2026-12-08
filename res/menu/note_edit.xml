@@ -15,6 +15,7 @@
      limitations under the License.
 -->
 
+<!-- 普通便签编辑菜单。清单切换和提醒项由 NoteEditActivity 按当前便签状态调整。 -->
 <menu
     xmlns:android="http://schemas.android.com/apk/res/android">
 

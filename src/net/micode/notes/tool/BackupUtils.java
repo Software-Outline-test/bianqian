@@ -139,6 +139,7 @@ public class BackupUtils {
         /**
          * Export the folder identified by folder id to text
          */
+        // 按父目录 ID 取直接子记录并输出修改时间和正文，这里没有递归遍历子目录。
         private void exportFolderToText(String folderId, PrintStream ps) {
             // Query notes belong to this folder
             Cursor notesCursor = mContext.getContentResolver().query(Notes.CONTENT_NOTE_URI,
@@ -166,6 +167,7 @@ public class BackupUtils {
          * Export note identified by id to a print stream
          */
         private void exportNoteToText(String noteId, PrintStream ps) {
+            // 直接读取便签数据行，以便同时导出正文和通话记录字段。
             Cursor dataCursor = mContext.getContentResolver().query(Notes.CONTENT_DATA_URI,
                     DATA_PROJECTION, DataColumns.NOTE_ID + "=?", new String[] {
                         noteId
@@ -195,6 +197,7 @@ public class BackupUtils {
                                         location));
                             }
                         } else if (DataConstants.NOTE.equals(mimeType)) {
+                            // 导出使用 data 表中的正文，清单标记也随正文写入。
                             String content = dataCursor.getString(DATA_COLUMN_CONTENT);
                             if (!TextUtils.isEmpty(content)) {
                                 ps.println(String.format(getFormat(FORMAT_NOTE_CONTENT),
@@ -230,6 +233,7 @@ public class BackupUtils {
                 return STATE_SYSTEM_ERROR;
             }
             // First export folder and its notes
+            // 先导出普通文件夹和通话记录目录，已移入回收站的普通文件夹不会进入结果。
             Cursor folderCursor = mContext.getContentResolver().query(
                     Notes.CONTENT_NOTE_URI,
                     NOTE_PROJECTION,
@@ -258,6 +262,7 @@ public class BackupUtils {
             }
 
             // Export notes in root's folder
+            // 随后单独导出直接位于根目录的普通便签，两次查询都没有指定排序。
             Cursor noteCursor = mContext.getContentResolver().query(
                     Notes.CONTENT_NOTE_URI,
                     NOTE_PROJECTION,
@@ -279,6 +284,7 @@ public class BackupUtils {
             }
             ps.close();
 
+            // 关闭输出流后返回成功，当前实现没有额外读取 PrintStream 的写入错误标记。
             return STATE_SUCCESS;
         }
 
@@ -296,6 +302,7 @@ public class BackupUtils {
             mFileDirectory = mContext.getString(R.string.file_path);
             PrintStream ps = null;
             try {
+                // 文件名按日期生成，同一天再次导出会覆盖同名文件。
                 FileOutputStream fos = new FileOutputStream(file);
                 ps = new PrintStream(fos);
             } catch (FileNotFoundException e) {

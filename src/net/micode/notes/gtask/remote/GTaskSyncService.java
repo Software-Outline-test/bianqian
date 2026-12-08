@@ -23,6 +23,10 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.IBinder;
 
+/**
+ * 接收界面发出的开始或取消同步请求，后台任务调用 GTaskManager 执行同步。
+ * 服务通过广播发送任务状态和进度，结束时清理任务并停止自身。
+ */
 public class GTaskSyncService extends Service {
     public final static String ACTION_STRING_NAME = "sync_action_type";
 

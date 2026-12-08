@@ -22,6 +22,8 @@ import android.preference.PreferenceManager;
 import net.micode.notes.R;
 import net.micode.notes.ui.NotesPreferenceActivity;
 
+// 将便签颜色、字号等索引映射到 Android 资源。
+// 颜色索引会存进数据库，字号索引会存进偏好设置。调整映射时要保持旧索引的含义，或提供迁移。
 public class ResourceParser {
 
     public static final int YELLOW           = 0;
@@ -128,6 +130,8 @@ public class ResourceParser {
         }
     }
 
+    // 两组背景共享颜色索引的排列顺序。小组件尺寸由各自的 Provider、
+    // Manifest 注册和 res/xml/widget_*_info.xml 共同定义。
     public static class WidgetBgResources {
         private final static int [] BG_2X_RESOURCES = new int [] {
             R.drawable.widget_2x_yellow,

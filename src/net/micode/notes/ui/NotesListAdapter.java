@@ -31,6 +31,10 @@ import java.util.HashSet;
 import java.util.Iterator;
 
 
+/**
+ * 把查询结果绑定到列表行，并维护批量操作的勾选状态。
+ * NoteItemData 从游标提取字段，NotesListItem 负责渲染每一行。
+ */
 public class NotesListAdapter extends CursorAdapter {
     private static final String TAG = "NotesListAdapter";
     private Context mContext;
@@ -55,6 +59,7 @@ public class NotesListAdapter extends CursorAdapter {
         return new NotesListItem(context);
     }
 
+    // 绑定过程只借用适配器游标的当前行，读取完后仍要留给列表继续使用。
     @Override
     public void bindView(View view, Context context, Cursor cursor) {
         if (view instanceof NotesListItem) {
@@ -90,6 +95,7 @@ public class NotesListAdapter extends CursorAdapter {
     }
 
     public HashSet<Long> getSelectedItemIds() {
+        // 勾选状态按列表位置保存，批量操作前把位置转换成数据库记录 ID。
         HashSet<Long> itemSet = new HashSet<Long>();
         for (Integer position : mSelectedIndex.keySet()) {
             if (mSelectedIndex.get(position) == true) {
@@ -163,6 +169,8 @@ public class NotesListAdapter extends CursorAdapter {
 
     @Override
     public void changeCursor(Cursor cursor) {
+        // 勾选按行位置存储，换游标不会清空或重映射已有勾选。
+        // 新增排序或筛选时，要检查换游标时旧位置是否仍对应原便签。
         super.changeCursor(cursor);
         calcNotesCount();
     }

@@ -15,6 +15,7 @@
      limitations under the License.
 -->
 
+<!-- 通话便签编辑菜单。共用操作沿用普通编辑菜单的 ID，复用同一事件处理。 -->
 <menu
     xmlns:android="http://schemas.android.com/apk/res/android">
 
