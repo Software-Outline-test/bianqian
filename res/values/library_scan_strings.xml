@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_library_scanning">Reading notes (%1$d/%2$d)…</string>
+    <string name="agent_library_merging">Summarizing notes (%1$d/%2$d)…</string>
+    <plurals name="agent_library_complete">
+        <item quantity="one">Scanned %1$d saved note (excluding the recycle bin).</item>
+        <item quantity="other">Scanned %1$d saved notes (excluding the recycle bin).</item>
+    </plurals>
+    <string name="agent_library_empty">There are no saved notes to analyze.</string>
+    <string name="agent_library_incomplete">The scan did not finish. No complete library result is available. Your notes were not changed.</string>
+    <string name="agent_library_protocol">The service rejected the library analysis request. Please update and restart the local AI gateway.</string>
+    <string name="agent_context_limit">The analysis exceeds the service context limit. Please check the AI service configuration.</string>
+    <string name="agent_request_limit">The AI service request limit has been reached. Please try again later or check the request limit setting.</string>
+    <string name="agent_gateway_busy">The AI service is busy. Please wait for other requests to finish and try again.</string>
+    <string name="agent_request_timeout">The AI service timed out. Please try again later.</string>
+</resources>

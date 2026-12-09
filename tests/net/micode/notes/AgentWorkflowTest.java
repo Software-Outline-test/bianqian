@@ -183,7 +183,7 @@ public class AgentWorkflowTest extends NoteFeatureTestCase {
     }
 
     public void testSingleAndMultipleChoiceValidation() throws Exception {
-        AgentSession.Question single = new AgentSession.Question("id", question("格式", false));
+        AgentQuestion single = new AgentQuestion("id", question("格式", false));
         try {
             single.answer(select("map", "text"), "");
             fail();
@@ -191,7 +191,7 @@ public class AgentWorkflowTest extends NoteFeatureTestCase {
         }
         assertEquals(
                 2,
-                new AgentSession.Question("id", question("章节", true))
+                new AgentQuestion("id", question("章节", true))
                         .answer(select("map", "text"), "")
                         .getJSONArray("selected")
                         .length());
@@ -326,81 +326,6 @@ public class AgentWorkflowTest extends NoteFeatureTestCase {
         assertNull(session.question());
     }
 
-    public void testLocalImageOcrReviewAndAgentSaveShareOneWindow() throws Exception {
-        android.test.mock.MockContentResolver imagesResolver =
-                new android.test.mock.MockContentResolver(target);
-        android.content.Context images =
-                new android.content.ContextWrapper(target) {
-                    @Override
-                    public android.content.ContentResolver getContentResolver() {
-                        return imagesResolver;
-                    }
-                };
-        OcrTestProvider fixture = new OcrTestProvider();
-        android.content.pm.ProviderInfo info = new android.content.pm.ProviderInfo();
-        info.authority = "net.micode.notes.test.ocr";
-        fixture.attachInfo(images, info);
-        imagesResolver.addProvider(info.authority, fixture);
-        onMain(
-                () ->
-                        home.getWindow()
-                                .getDecorView()
-                                .findViewById(R.id.agent_avatar)
-                                .performClick());
-        AgentUi.Host host =
-                (AgentUi.Host) home.getFragmentManager().findFragmentByTag("notes_agent_host");
-        net.micode.notes.ocr.OcrController ocr =
-                (net.micode.notes.ocr.OcrController) get(host, AgentUi.Host.class, "ocr");
-        onMain(
-                () -> {
-                    set(ocr, net.micode.notes.ocr.OcrController.class, "mContext", images);
-                    ocr.load(OcrTestProvider.image("chinese.png"));
-                });
-        long until = SystemClock.uptimeMillis() + 20000;
-        while (SystemClock.uptimeMillis() < until
-                && (ocr.isBusy() || ocr.getResult() == null || ocr.getResult().isEmpty())) {
-            SystemClock.sleep(100);
-        }
-        assertNotNull(ocr.getResult());
-        assertTrue(ocr.getResult(), ocr.getResult().contains("学习"));
-        assertEquals(0, count());
-        Dialog panel = (Dialog) get(host, AgentUi.Host.class, "dialog");
-        onMain(() -> panel.findViewById(R.id.agent_ocr_use).performClick());
-        assertTrue(session.attachedText().contains("学习"));
-        tool("read_input", new JSONObject());
-        MindMap map = MindMap.single("课程笔记");
-        map.add("root", "学习计划 2026");
-        tool(
-                "create_mind_map",
-                new JSONObject()
-                        .put("title", "图片导图")
-                        .put("nodes", new JSONObject(map.json()).getJSONArray("nodes")));
-        done();
-        send("把识别文字保存为导图");
-        assertEquals(1, count());
-        assertTrue(WorkingNote.load(context, session.lastResultId).getContent().contains("学习计划"));
-        onMain(session::undo);
-        waitFor(() -> !session.running);
-        assertEquals(0, count());
-    }
-
-    public void testDirectOcrTextSaveAndUndoWorkWithAiDisabled() throws Exception {
-        target.getSharedPreferences("notes_ai", 0).edit().putBoolean("enabled", false).commit();
-        StringBuilder source = new StringBuilder("离线识别结果");
-        while (source.length() < 60000) {
-            source.append('文');
-        }
-        String body = source.toString();
-        onMain(() -> assertTrue(session.saveRecognizedNote("本地图片文字", body)));
-        waitFor(() -> !session.running);
-        assertEquals(0, requests.size());
-        assertEquals(body, text(session.lastResultId, NoteColumns.SNIPPET));
-        onMain(session::undo);
-        waitFor(() -> !session.running);
-        assertEquals(0, count());
-        assertEquals(0, requests.size());
-    }
-
     public void testBacktrackCanRefreshPreviouslyReadSourcesAndContinueAfterLongPlanning()
             throws Exception {
         long source = saved("source original", 0).getNoteId();
@@ -434,50 +359,30 @@ public class AgentWorkflowTest extends NoteFeatureTestCase {
         assertEquals(12, requests.size());
     }
 
-    public void testOriginalWriteConsentFromChoiceIsRevokedWhenBacktracking() throws Exception {
+    public void testDestinationChoiceIsRevokedWhenBacktracking() throws Exception {
         long source = saved("source original", 0).getNoteId();
-        JSONObject choice =
-                new JSONObject()
-                        .put("question", "保存方式")
-                        .put(
-                                "options",
-                                new JSONArray()
-                                        .put(
-                                                new JSONObject()
-                                                        .put("id", "map")
-                                                        .put("label", "替换原便签"))
-                                        .put(
-                                                new JSONObject()
-                                                        .put("id", "text")
-                                                        .put("label", "不修改原文")));
-        tool("ask_user", choice);
-        send("让我选择保存方式再整理source");
-        tool("search_notes", args("query", "source"));
-        tool("read_note", args("id", source));
-        tool(
-                "update_note",
-                new JSONObject().put("id", source).put("mode", "replace").put("body", "已整理"));
+        openSourceEditor(source);
+        tool("create_note", new JSONObject().put("title", "整理结果").put("body", "已整理"));
         done();
-        onMain(() -> assertTrue(session.permitOriginalAnswer(session.question().callId)));
-        answer("map");
+        onMain(() -> assertTrue(session.send("整理并保存", currentContextUnchecked(source))));
+        waitFor(() -> !session.running);
+        assertNotNull(session.question());
+        answer("replace");
         assertNotNull(session.proposal());
         assertEquals("source original", text(source, NoteColumns.SNIPPET));
         answer("apply");
-        assertEquals(source, session.lastResultId);
         assertEquals("已整理", text(source, NoteColumns.SNIPPET));
         onMain(session::back);
         waitFor(() -> !session.running);
         assertNotNull(session.question());
         assertEquals("source original", text(source, NoteColumns.SNIPPET));
-        tool("search_notes", args("query", "source"));
-        tool("read_note", args("id", source));
-        tool(
-                "update_note",
-                new JSONObject().put("id", source).put("mode", "replace").put("body", "不应执行"));
-        done();
-        answer("text");
+        answer("cancel");
+        assertNull(session.question());
         assertEquals("source original", text(source, NoteColumns.SNIPPET));
-        assertNull(session.proposal());
+    }
+
+    private String currentContextUnchecked(long id) {
+        return "{\"id\":" + id + "}";
     }
 
     private void openSourceEditor(long id) throws Exception {
@@ -587,109 +492,465 @@ public class AgentWorkflowTest extends NoteFeatureTestCase {
         return (android.app.Dialog) get(host, AgentUi.Host.class, "dialog");
     }
 
-    public void testNativeSummaryDefaultAppendsWithoutNewNote() throws Exception {
+    public void testAllContentRequestsDefaultToChat() {
+        for (String command : new String[] {
+                "帮我整理这篇便签", "润色一下当前内容", "提取这篇便签的待办",
+                "生成思维导图", "总结多篇便签", "解释一下这段内容",
+                "为《保存方案》生成摘要", "生成摘要不要保存"}) {
+            assertEquals(command, AgentWritePolicy.REPLY_ONLY,
+                    AgentWritePolicy.resolve(command, true));
+        }
+        assertEquals("append", AgentWritePolicy.resolve("将生成内容添加到当前便签", true));
+        assertEquals("new", AgentWritePolicy.resolve("把摘要另存为新便签", true));
+    }
+
+    private AgentSession.Line generateMapPreview(long source) throws Exception {
+        return generateMapPreview(source, true);
+    }
+
+    private AgentSession.Line generateMapPreview(long source, boolean editorOrigin) throws Exception {
+        tool("search_notes", args("query", "source"));
+        tool("read_note", args("id", source));
+        MindMap map = MindMap.single("决策树");
+        map.add("root", "预测过程");
+        map.add("root", "训练过程");
+        tool("preview_mind_map", new JSONObject().put("title", "决策树思维导图")
+                .put("nodes", new JSONObject(map.json()).getJSONArray("nodes"))
+                .put("source_ids", new JSONArray().put(source)));
+        if (editorOrigin) {
+            onMain(() -> assertTrue(session.send("给source生成一张思维导图", currentContextUnchecked(source))));
+            waitFor(() -> !session.running);
+        } else send("给source生成一张思维导图");
+        for (AgentSession.Line line : session.lines()) {
+            if (line.mapPreview != null) return line;
+        }
+        throw new AssertionError("Missing map preview");
+    }
+
+    public void testMapPreviewIsGraphicalAndDoesNotWriteUntilInserted() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        AgentSession.Line preview = generateMapPreview(source);
+        assertEquals(1, count());
+        assertEquals("", WorkingNote.load(context, source).getMindMap());
+        assertEquals(0, session.undoDepth());
+        assertEquals("Preview should finish without another model call", 3, requests.size());
+        for (AgentSession.Line line : session.lines()) {
+            assertFalse(line.text.contains("请求未完成"));
+        }
+        onMain(() -> {
+            AgentUi.toggle(home);
+            Dialog panel = (Dialog) get(home.getFragmentManager()
+                    .findFragmentByTag("notes_agent_host"), AgentUi.Host.class, "dialog");
+            assertTrue(panel.findViewById(R.id.agent_map_preview)
+                    instanceof net.micode.notes.ui.MindMapView);
+            assertTrue(panel.findViewById(R.id.agent_insert_map).isEnabled());
+        });
+        captureMapPreview();
+        onMain(() -> session.insertMapPreview(preview, false));
+        waitFor(() -> !session.running);
+        assertTrue(preview.inserted);
+        assertEquals(preview.mapPreview.mapJson, WorkingNote.load(context, source).getMindMap());
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+        assertEquals(1, count());
+        int depth = session.undoDepth();
+        onMain(() -> session.insertMapPreview(preview, false));
+        assertEquals(depth, session.undoDepth());
+        onMain(session::undo);
+        waitFor(() -> !session.running);
+        assertEquals("", WorkingNote.load(context, source).getMindMap());
+    }
+
+    public void testMapPreviewRejectsChangedSource() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        AgentSession.Line preview = generateMapPreview(source);
+        WorkingNote changed = WorkingNote.load(context, source);
+        changed.setWorkingText("source changed");
+        assertTrue(changed.saveNote());
+        onMain(() -> session.insertMapPreview(preview, false));
+        waitFor(() -> !session.running);
+        assertFalse(preview.inserted);
+        assertEquals("", WorkingNote.load(context, source).getMindMap());
+        assertEquals("source changed", text(source, NoteColumns.SNIPPET));
+        assertEquals(0, session.undoDepth());
+    }
+
+    public void testMapPreviewCanBeSavedAsNewNote() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        AgentSession.Line preview = generateMapPreview(source);
+        onMain(() -> session.insertMapPreview(preview, true));
+        waitFor(() -> !session.running);
+        assertTrue(preview.inserted);
+        assertEquals(2, count());
+        assertTrue(session.lastResultId != source);
+        assertEquals(preview.mapPreview.mapJson,
+                WorkingNote.load(context, session.lastResultId).getMindMap());
+        assertEquals("", WorkingNote.load(context, source).getMindMap());
+    }
+
+    private void captureMapPreview() throws Exception {
+        android.graphics.Bitmap screenshot = getInstrumentation().getUiAutomation().takeScreenshot();
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(
+                new java.io.File(target.getExternalFilesDir(null), "map-preview.png"))) {
+            screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output);
+        } finally {
+            screenshot.recycle();
+        }
+    }
+
+    public void testChatUsesWhiteUserAndBrownAssistantBubbles() throws Exception {
+        replies.add(new JSONObject().put("message", "**整理后的内容**会显示在这里。")
+                .put("tool_calls", new JSONArray()));
+        send("帮我整理一下内容");
+        onMain(() -> {
+            AgentUi.toggle(home);
+            Object host = home.getFragmentManager().findFragmentByTag("notes_agent_host");
+            Dialog panel = (Dialog) get(host, AgentUi.Host.class, "dialog");
+            LinearLayout bubbles = panel.findViewById(R.id.agent_transcript);
+            assertEquals(2, bubbles.getChildCount());
+            android.graphics.drawable.GradientDrawable user =
+                    (android.graphics.drawable.GradientDrawable) bubbles.getChildAt(0).getBackground();
+            android.graphics.drawable.GradientDrawable assistant =
+                    (android.graphics.drawable.GradientDrawable) bubbles.getChildAt(1).getBackground();
+            assertEquals(0xffffffff, user.getColor().getDefaultColor());
+            assertEquals(0xff513426, assistant.getColor().getDefaultColor());
+            assertEquals("整理后的内容会显示在这里。",
+                    ((android.widget.TextView) bubbles.getChildAt(1)).getText().toString());
+            assertNotNull(panel.findViewById(R.id.agent_history));
+            assertFalse(panel.findViewById(R.id.agent_history).isEnabled());
+        });
+        android.graphics.Bitmap screenshot = getInstrumentation().getUiAutomation().takeScreenshot();
+        try (java.io.FileOutputStream output = new java.io.FileOutputStream(
+                new java.io.File(target.getExternalFilesDir(null), "chat-bubbles.png"))) {
+            screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output);
+        } finally {
+            screenshot.recycle();
+        }
+    }
+
+    public void testUnrequestedWritesAreBlockedForOrganizeAndMap() throws Exception {
+        long id = saved("source original", 0).getNoteId();
+        tool("read_note", args("id", id));
+        tool("update_note", new JSONObject().put("id", id).put("mode", "replace").put("body", "变更"));
+        tool("set_note_properties", new JSONObject().put("id", id).put("title", "变更"));
+        replies.add(new JSONObject().put("message", "整理结果").put("tool_calls", new JSONArray()));
+        send("整理source并生成思维导图");
+        assertEquals("source original", text(id, NoteColumns.SNIPPET));
+        assertEquals(0, session.undoDepth());
+        assertNull(session.question());
+        assertTrue(requests.get(3).contains("REPLY_ONLY"));
+    }
+
+    public void testExplicitSaveWaitsForConfirmationThenApplies() throws Exception {
+        long id = saved("source original", 0).getNoteId();
+        tool("search_notes", args("query", "source"));
+        tool("read_note", args("id", id));
+        tool("update_note", new JSONObject().put("id", id).put("mode", "append").put("body", "生成结果"));
+        done();
+        send("把生成结果追加到《source original》");
+        assertNotNull(session.question());
+        assertEquals("source original", text(id, NoteColumns.SNIPPET));
+        answer("apply");
+        assertEquals("source original\n\n生成结果", text(id, NoteColumns.SNIPPET));
+        assertEquals(id, session.lastResultId);
+    }
+
+    public void testExplicitSaveCanBeCancelled() throws Exception {
+        long id = saved("source original", 0).getNoteId();
+        tool("search_notes", args("query", "source"));
+        tool("read_note", args("id", id));
+        tool("create_note", new JSONObject().put("title", "结果").put("body", "生成结果")
+                .put("source_ids", new JSONArray().put(id)));
+        send("整理source并另存为新便签");
+        assertNotNull(session.question());
+        answer("cancel");
+        assertEquals(1, count());
+        assertEquals("source original", text(id, NoteColumns.SNIPPET));
+        assertEquals(0, session.undoDepth());
+    }
+
+    public void testHomeSaveNeverUpdatesTheSearchedSource() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        tool("search_notes", args("query", "source"));
+        tool("read_note", args("id", source));
+        tool("update_note", new JSONObject().put("id", source).put("mode", "replace").put("body", "独立摘要"));
+        send("总结source内容并保存");
+        assertNotNull(session.question());
+        assertEquals("apply", session.question().options.get(0).id);
+        assertEquals(1, count());
+        answer("apply");
+        assertEquals(2, count());
+        assertTrue(session.lastResultId != source);
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+        assertEquals("独立摘要", text(session.lastResultId, NoteColumns.SNIPPET));
+    }
+
+    public void testEditorDefaultSaveLetsUserAppendToExactCurrentNote() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        tool("create_note", new JSONObject().put("title", "生成标题").put("body", "生成结果"));
+        onMain(() -> assertTrue(session.send("总结并保存", currentContextUnchecked(source))));
+        waitFor(() -> !session.running);
+        assertNotNull(session.question());
+        assertEquals("append", session.question().options.get(0).id);
+        assertEquals("replace", session.question().options.get(1).id);
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+        answer("append");
+        assertEquals(source, session.lastResultId);
+        assertEquals(1, count());
+        assertEquals("source original\n\n生成结果", text(source, NoteColumns.SNIPPET));
+    }
+
+    public void testConfirmedEditorSaveAdvancesExitCheckpoint() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        openSourceEditor(source);
+        tool("create_note", new JSONObject().put("title", "摘要").put("body", "AI补充"));
+        onMain(() -> assertTrue(session.send("总结并保存", currentContextUnchecked(source))));
+        waitFor(() -> !session.running);
+        answer("append");
+        assertEquals("source original\n\nAI补充", text(source, NoteColumns.SNIPPET));
+        onMain(() -> editor.findViewById(R.id.btn_exit_note).performClick());
+        assertTrue("A confirmed AI save is not an unsaved edit", editor.isFinishing());
+        assertEquals("source original\n\nAI补充", text(source, NoteColumns.SNIPPET));
+    }
+
+    public void testEditorDefaultReplaceStillShowsReferenceBeforeApplying() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        tool("create_note", new JSONObject().put("title", "生成标题").put("body", "覆盖结果"));
+        onMain(() -> assertTrue(session.send("总结并保存", currentContextUnchecked(source))));
+        waitFor(() -> !session.running);
+        answer("replace");
+        assertNotNull(session.proposal());
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+        answer("apply");
+        assertEquals(source, session.lastResultId);
+        assertEquals(1, count());
+        assertEquals("覆盖结果", text(source, NoteColumns.SNIPPET));
+    }
+
+    public void testHomeNamedDestinationUpdatesOnlyTheNamedNote() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        long target = saved("target original", 0).getNoteId();
+        ContentValues title = new ContentValues(); title.put(NoteColumns.TITLE, "工作计划");
+        resolver.update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, target), title, null, null);
+        tool("create_note", new JSONObject().put("title", "模型标题").put("body", "新增任务"));
+        send("把这些内容追加到《工作计划》");
+        assertNotNull(session.question());
+        assertEquals(2, count());
+        answer("apply");
+        assertEquals(target, session.lastResultId);
+        assertEquals("target original\n\n新增任务", text(target, NoteColumns.SNIPPET));
+        assertEquals("工作计划", text(target, NoteColumns.TITLE));
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+    }
+
+    public void testDuplicateTitlesRequireNativeTargetSelection() throws Exception {
+        long first = saved("first original", 0).getNoteId();
+        long second = saved("second original", 0).getNoteId();
+        ContentValues title = new ContentValues(); title.put(NoteColumns.TITLE, "同名计划");
+        for (long id : new long[] {first, second})
+            resolver.update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, id), title, null, null);
+        tool("create_note", new JSONObject().put("title", "模型标题").put("body", "新增任务"));
+        send("把结果写入《同名计划》");
+        assertEquals(0, requests.size());
+        assertNotNull(session.question());
+        answer("note_" + second);
+        assertNotNull(session.question());
+        assertEquals("second original", text(second, NoteColumns.SNIPPET));
+        answer("apply");
+        assertEquals(second, session.lastResultId);
+        assertEquals("first original", text(first, NoteColumns.SNIPPET));
+        assertEquals("second original\n\n新增任务", text(second, NoteColumns.SNIPPET));
+    }
+
+    public void testMissingNamedDestinationDoesNotCreateFallbackNote() throws Exception {
+        saved("source original", 0);
+        send("把结果追加到《不存在的目标》");
+        assertEquals(0, requests.size());
+        assertEquals(1, count());
+        assertEquals(0, session.lastResultId);
+        assertNull(session.question());
+    }
+
+    public void testCancellingTargetSelectionDoesNotWriteOrCallModel() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            long id = saved("body " + i, 0).getNoteId();
+            ContentValues title = new ContentValues(); title.put(NoteColumns.TITLE, "同名目标");
+            resolver.update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, id), title, null, null);
+        }
+        send("把结果写入《同名目标》");
+        assertNotNull(session.question());
+        answer("cancel");
+        assertNull(session.question());
+        assertEquals(0, requests.size());
+        assertEquals(2, count());
+        assertEquals(0, session.undoDepth());
+    }
+
+    public void testConversationSaveSurvivesAnIncidentalSearchWithoutRequiringOldSources() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        replies.add(new JSONObject().put("message", "聊天中已整理的内容").put("tool_calls", new JSONArray()));
+        send("总结这段内容");
+        tool("search_notes", args("query", "source"));
+        tool("create_note", new JSONObject().put("title", "聊天结果").put("body", "聊天中已整理的内容")
+                .put("source_ids", new JSONArray().put(source)));
+        send("把这些内容整合成一个新便签");
+        assertNotNull(session.question());
+        answer("apply");
+        assertEquals(2, count());
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+        assertEquals("聊天中已整理的内容", text(session.lastResultId, NoteColumns.SNIPPET));
+    }
+
+    public void testConversationResultCreatesNewNoteOnlyAfterConfirmation() throws Exception {
+        long original = saved("source original", 0).getNoteId();
+        replies.add(new JSONObject().put("message", "今天待办：完成报告并核对附件。")
+                .put("tool_calls", new JSONArray()));
+        send("汇总今天需要完成的任务");
+        assertEquals(1, count());
+
+        tool("create_note", new JSONObject().put("title", "今日待办")
+                .put("body", "今天待办：完成报告并核对附件。")
+                .put("source_ids", new JSONArray()));
+        done();
+        send("请你将这些内容整合成一个新便签");
+        assertNotNull(session.question());
+        assertEquals(1, count());
+        JSONObject latestRequest = new JSONObject(requests.get(requests.size() - 1));
+        JSONArray messages = latestRequest.getJSONArray("messages");
+        String instruction = messages.getJSONObject(messages.length() - 1).getString("content");
+        assertTrue(instruction.contains("本次用户已明确要求创建独立新便签"));
+        assertFalse(instruction.contains("此任务没有写入权限"));
+
+        answer("apply");
+        assertEquals(2, count());
+        assertEquals("今天待办：完成报告并核对附件。", text(session.lastResultId, NoteColumns.SNIPPET));
+        assertEquals("今日待办", text(session.lastResultId, NoteColumns.TITLE));
+        assertEquals("source original", text(original, NoteColumns.SNIPPET));
+    }
+
+    public void testConversationResultCanCancelNewNoteCreation() throws Exception {
+        long original = saved("source original", 0).getNoteId();
+        replies.add(new JSONObject().put("message", "已整理的对话结果")
+                .put("tool_calls", new JSONArray()));
+        send("请总结这段内容");
+        tool("create_note", new JSONObject().put("title", "整理结果")
+                .put("body", "已整理的对话结果").put("source_ids", new JSONArray()));
+        send("请将这页内容整理成一个新便签");
+        assertNotNull(session.question());
+        assertEquals(1, count());
+        answer("cancel");
+        assertNull(session.question());
+        assertEquals(1, count());
+        assertEquals(0, session.undoDepth());
+        assertEquals("source original", text(original, NoteColumns.SNIPPET));
+    }
+
+    public void testNativeSummaryRepliesWithoutChangingCurrentNote() throws Exception {
         long source = saved("source original", 0).getNoteId();
         openSourceEditor(source);
         tool("read_note", args("id", source));
         tool(
                 "update_note",
                 new JSONObject().put("id", source).put("mode", "append").put("body", "摘要：原文重点"));
-        done();
+        replies.add(new JSONObject().put("message", "摘要：原文重点").put("tool_calls", new JSONArray()));
         onMain(
                 () -> {
                     AgentUi.toggle(editor);
                     android.app.Dialog panel = editorPanel();
                     ((android.widget.EditText) panel.findViewById(R.id.agent_input))
-                            .setText("为当前便签生成摘要");
+                            .setText("请你帮我总结一下这个便签的内容");
                     panel.findViewById(R.id.agent_send).performClick();
                 });
         waitFor(() -> !session.running);
         assertEquals(1, count());
-        assertEquals(source, session.lastResultId);
-        assertEquals("source original\n\n摘要：原文重点", text(source, NoteColumns.SNIPPET));
-        assertTrue(session.destinationLabel().contains("追加"));
+        assertEquals(0, session.lastResultId);
+        assertEquals(0, session.undoDepth());
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+        assertTrue(requests.get(2).contains("REPLY_ONLY"));
+        assertTrue(session.lines().stream().anyMatch(line -> line.text.equals("摘要：原文重点")));
     }
 
-    public void testNativeExplicitNewOverrideKeepsCurrentNote() throws Exception {
+    public void testNativeSummaryExplicitAppendChangesCurrentNote() throws Exception {
         long source = saved("source original", 0).getNoteId();
         openSourceEditor(source);
-        createMap(source);
-        onMain(
-                () -> {
-                    AgentUi.toggle(editor);
-                    Object host = editor.getFragmentManager().findFragmentByTag("notes_agent_host");
-                    set(host, AgentUi.Host.class, "destinationOverride", "new");
-                    android.app.Dialog panel = editorPanel();
-                    ((android.widget.EditText) panel.findViewById(R.id.agent_input))
-                            .setText("为当前便签生成思维导图");
-                    panel.findViewById(R.id.agent_send).performClick();
-                });
+        tool("read_note", args("id", source));
+        tool("update_note", new JSONObject().put("id", source).put("mode", "append")
+                .put("body", "摘要：原文重点"));
+        done();
+        onMain(() -> {
+            AgentUi.toggle(editor);
+            android.app.Dialog panel = editorPanel();
+            ((android.widget.EditText) panel.findViewById(R.id.agent_input))
+                    .setText("总结这篇便签，并追加到原便签");
+            panel.findViewById(R.id.agent_send).performClick();
+        });
+        waitFor(() -> !session.running);
+        assertEquals(1, count());
+        assertNotNull(session.question());
+        answer("apply");
+        assertEquals(source, session.lastResultId);
+        assertEquals("source original\n\n摘要：原文重点", text(source, NoteColumns.SNIPPET));
+    }
+
+    public void testNativeExplicitNewKeepsCurrentNote() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        openSourceEditor(source);
+        tool("read_note", args("id", source));
+        tool("create_note", new JSONObject().put("title", "独立摘要").put("body", "摘要内容")
+                .put("source_ids", new JSONArray().put(source)));
+        done();
+        onMain(() -> {
+            AgentUi.toggle(editor);
+            android.app.Dialog panel = editorPanel();
+            ((android.widget.EditText) panel.findViewById(R.id.agent_input))
+                    .setText("总结这篇便签，并另存为新便签");
+            panel.findViewById(R.id.agent_send).performClick();
+        });
+        waitFor(() -> !session.running);
+        assertNotNull(session.question());
+        assertEquals(1, count());
+        answer("apply");
+        assertEquals(2, count());
+        assertTrue(session.lastResultId != source);
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+    }
+
+    public void testNativeChecklistSaveOffersAppendAndPreservesCompletedItems() throws Exception {
+        WorkingNote note = saved("√ source done\n□ source next\n", 0);
+        note.setCheckListMode(1); assertTrue(note.saveNote());
+        long source = note.getNoteId();
+        openSourceEditor(source);
+        tool("create_note", new JSONObject().put("title", "整理结果").put("body", "补充事项"));
+        onMain(() -> {
+            AgentUi.toggle(editor);
+            android.app.Dialog panel = editorPanel();
+            ((android.widget.EditText) panel.findViewById(R.id.agent_input)).setText("整理当前便签并保存");
+            panel.findViewById(R.id.agent_send).performClick();
+        });
+        waitFor(() -> !session.running);
+        assertNotNull(session.question());
+        assertEquals("append", session.question().options.get(0).id);
+        assertEquals(note.getContent(), text(source, NoteColumns.SNIPPET));
+        answer("append");
+        assertEquals(1, count());
+        assertEquals(source, session.lastResultId);
+        assertEquals(note.getContent() + "\n\n补充事项", text(source, NoteColumns.SNIPPET));
+    }
+
+    public void testHomeSingleSourceMapRequiresNewNoteInsertion() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        AgentSession.Line preview = generateMapPreview(source, false);
+        assertEquals(0, preview.mapPreview.targetId);
+        assertEquals(0, session.lastResultId);
+        assertEquals(1, count());
+        onMain(() -> session.insertMapPreview(preview, true));
         waitFor(() -> !session.running);
         assertEquals(2, count());
         assertTrue(session.lastResultId != source);
         assertEquals("", WorkingNote.load(context, source).getMindMap());
-        assertEquals("source original", text(source, NoteColumns.SNIPPET));
-    }
-
-    public void testNativeChecklistOrganizeWaitsForLocationChoice() throws Exception {
-        WorkingNote note = saved("√ source done\n□ source next\n", 0);
-        note.setCheckListMode(1);
-        assertTrue(note.saveNote());
-        long source = note.getNoteId();
-        openSourceEditor(source);
-        tool("read_note", args("id", source));
-        tool(
-                "create_note",
-                new JSONObject()
-                        .put("title", "整理结果")
-                        .put("body", "原事项提纲")
-                        .put("source_ids", new JSONArray().put(source)));
-        done();
-        onMain(
-                () -> {
-                    AgentUi.toggle(editor);
-                    android.app.Dialog panel = editorPanel();
-                    ((android.widget.EditText) panel.findViewById(R.id.agent_input))
-                            .setText("整理当前便签");
-                    panel.findViewById(R.id.agent_send).performClick();
-                });
-        getInstrumentation().waitForIdleSync();
-        assertEquals(0, requests.size());
-        assertEquals(1, count());
-        waitFor(
-                () -> {
-                    android.view.accessibility.AccessibilityNodeInfo current =
-                            getInstrumentation().getUiAutomation().getRootInActiveWindow();
-                    return current != null
-                            && !current.findAccessibilityNodeInfosByViewId("android:id/button3")
-                                    .isEmpty();
-                });
-        android.view.accessibility.AccessibilityNodeInfo root =
-                getInstrumentation().getUiAutomation().getRootInActiveWindow();
-        assertTrue(
-                root.findAccessibilityNodeInfosByViewId("android:id/button3")
-                        .get(0)
-                        .performAction(
-                                android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK));
-        waitFor(() -> !session.running);
-        assertEquals(2, count());
-        assertTrue(session.lastResultId != source);
-        assertEquals(note.getContent(), text(source, NoteColumns.SNIPPET));
-        assertTrue(session.destinationLabel().contains("另存"));
-    }
-
-    public void testHomeSingleSourceMapUpdatesOriginalEvenIfModelCreates() throws Exception {
-        long source = saved("source original", 0).getNoteId();
-        createMap(source);
-        send("把source生成思维导图");
-        assertEquals(source, session.lastResultId);
-        assertEquals(1, count());
-        assertFalse(WorkingNote.load(context, source).getMindMap().isEmpty());
         assertEquals("source original", text(source, NoteColumns.SNIPPET));
         onMain(session::undo);
         waitFor(() -> !session.running);
         assertEquals(1, count());
-        assertEquals("", WorkingNote.load(context, source).getMindMap());
     }
 
     public void testCurrentSourceWinsOverOldOcrAttachment() throws Exception {
@@ -701,7 +962,10 @@ public class AgentWorkflowTest extends NoteFeatureTestCase {
         onMain(() -> assertTrue(session.send("生成思维导图", location)));
         waitFor(() -> !session.running);
         assertEquals(1, count());
-        assertEquals(source, session.lastResultId);
+        assertEquals(0, session.lastResultId);
+        AgentSession.Line preview = session.lines().get(session.lines().size() - 1);
+        assertNotNull(preview.mapPreview);
+        assertEquals(source, preview.mapPreview.targetId);
         assertFalse(requests.get(0).contains("不应参与本次任务的旧识别文字"));
         assertFalse(requests.get(0).contains("使用read_input获取"));
     }
@@ -714,7 +978,10 @@ public class AgentWorkflowTest extends NoteFeatureTestCase {
         send("把source生成思维导图，先选择格式");
         createMap(source);
         answer("map");
-        assertEquals(source, session.lastResultId);
+        assertEquals(0, session.lastResultId);
+        AgentSession.Line preview = session.lines().get(session.lines().size() - 1);
+        assertNotNull(preview.mapPreview);
+        assertEquals(0, preview.mapPreview.targetId);
         assertEquals(1, count());
         assertEquals("source original", text(source, NoteColumns.SNIPPET));
     }
@@ -729,12 +996,16 @@ public class AgentWorkflowTest extends NoteFeatureTestCase {
                         .put("title", "不该创建副本")
                         .put("body", "摘要")
                         .put("source_ids", new JSONArray().put(source)));
-        done();
-        onMain(() -> session.permitNextOriginalUpdate());
+        tool("delete_note", args("id", source));
+        replies.add(new JSONObject().put("message", "这是摘要。").put("tool_calls", new JSONArray()));
         send("给source生成摘要");
         assertEquals(1, count());
-        assertEquals(source, session.lastResultId);
-        assertEquals("source original\n\n摘要", text(source, NoteColumns.SNIPPET));
+        assertEquals(0, session.lastResultId);
+        assertEquals(0, session.undoDepth());
+        assertNull(session.question());
+        assertEquals("source original", text(source, NoteColumns.SNIPPET));
+        assertEquals(0, number(source, NoteColumns.RECYCLED_DATE));
+        assertTrue(requests.get(4).contains("REPLY_ONLY"));
     }
 
     private void proposeBody(long id, String text) throws Exception {

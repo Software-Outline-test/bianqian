@@ -15,15 +15,16 @@ public class AiClient {
     private volatile boolean cancelled, timedOut;
     public static final class Failure extends Exception {
         public final int status;
-        public Failure(int status) { super("AI request failed"); this.status = status; }
+        public final String code;
+        public Failure(int status) { this(status, ""); }
+        public Failure(int status, String code) {
+            super("AI request failed"); this.status = status; this.code = code;
+        }
     }
     public void cancel() {
         cancelled = true;
         HttpsURLConnection active = connection;
         if (active != null) { active.disconnect(); }
-    }
-    public AiResult transform(String endpoint, String token, AiRequest request) throws Exception {
-        return AiResultValidator.parse(exchange(endpoint, token, "/v1/notes/transform", request.json().toString().getBytes("UTF-8")), request);
     }
     public AiModels listModels(String endpoint, String token) throws Exception {
         return AiModels.parse(exchange(endpoint, token, "/v1/models", null));
@@ -50,7 +51,19 @@ public class AiClient {
                 try (OutputStream output = active.getOutputStream()) { output.write(input); }
             }
             int status = active.getResponseCode();
-            if (status != 200) { throw new Failure(status); }
+            if (status != 200) {
+                String code = "";
+                try (InputStream error = active.getErrorStream()) {
+                    if (error != null) {
+                        ByteArrayOutputStream data = new ByteArrayOutputStream();
+                        byte[] chunk = new byte[512]; int size;
+                        while ((size = error.read(chunk)) != -1 && data.size() + size <= 4096)
+                            data.write(chunk, 0, size);
+                        code = new org.json.JSONObject(data.toString("UTF-8")).optString("code", "");
+                    }
+                } catch (Exception ignored) { /* Keep the HTTP status even for an HTML error page. */ }
+                throw new Failure(status, code);
+            }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream response = active.getInputStream()) {
                 byte[] chunk = new byte[4096]; int size;

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_map_zoom_out">－</string>
+    <string name="agent_map_zoom_in">＋</string>
+    <string name="agent_map_zoom_out_description">Zoom out diagram</string>
+    <string name="agent_map_zoom_in_description">Zoom in diagram</string>
+</resources>

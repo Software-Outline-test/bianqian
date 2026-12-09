@@ -1,17 +1,32 @@
 ﻿param(
     [switch]$Headless,
     [switch]$NoBuild,
+    [switch]$LocalDevice,
     [string]$Serial = 'emulator-5554',
     [string]$SdkRoot = '',
     [string]$JavaHome = ''
 )
 $ErrorActionPreference = 'Stop'
+if ($LocalDevice) {
+    if ($Serial -notmatch '^127\.0\.0\.[12]:([1-9]\d{0,4})$' -or [int]$Matches[1] -gt 65535) {
+        throw 'Pass the local emulator ADB address with -LocalDevice -Serial 127.0.0.2:5555.'
+    }
+} elseif ($Serial -notmatch '^emulator-\d+$') {
+    throw 'Pass a dedicated Android emulator serial, or opt in with -LocalDevice.'
+}
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $taskLocal = Join-Path $taskRoot 'work\local-ai'
 $taskTls = Join-Path $taskLocal 'tls'
 $taskRes = Join-Path $taskLocal 'res'
 New-Item -ItemType Directory -Path $taskTls,(Join-Path $taskRes 'raw'),(Join-Path $taskRes 'xml') -Force | Out-Null
 Set-Location -LiteralPath $taskRoot
+$taskSupervisor = Get-ScheduledTask -TaskName 'MiNotes-Local-AI' -ErrorAction SilentlyContinue
+$taskResumeSupervisor = $taskSupervisor -and ($taskSupervisor.Actions.Arguments -like ('*' + $taskRoot.Replace('\','/') + '/work/local-ai/keep_gateway.py*'))
+if ($taskResumeSupervisor) { Stop-ScheduledTask -TaskName 'MiNotes-Local-AI' }
+trap {
+    if ($taskResumeSupervisor) { Start-ScheduledTask -TaskName 'MiNotes-Local-AI' }
+    throw
+}
 
 $taskEnvironmentFile = Join-Path $taskRoot 'work\dev-environment.json'
 if (Test-Path -LiteralPath $taskEnvironmentFile) {
@@ -20,8 +35,9 @@ if (Test-Path -LiteralPath $taskEnvironmentFile) {
     if (-not $JavaHome) { $JavaHome = $taskSavedEnvironment.javaHome }
 }
 
-if (-not (Test-Path -LiteralPath 'server\.env') -or -not (Test-Path -LiteralPath 'work\ai-venv\Scripts\python.exe') -or -not (Test-Path -LiteralPath 'work\avds\NotesAiTest.ini')) {
-    & (Join-Path $PSScriptRoot 'Initialize-Dev.ps1') -SdkRoot $SdkRoot -JavaHome $JavaHome
+if (-not (Test-Path -LiteralPath 'server\.env') -or -not (Test-Path -LiteralPath 'work\ai-venv\Scripts\python.exe') -or
+    (-not $LocalDevice -and -not (Test-Path -LiteralPath 'work\avds\NotesAiTest.ini'))) {
+    & (Join-Path $PSScriptRoot 'Initialize-Dev.ps1') -SdkRoot $SdkRoot -JavaHome $JavaHome -SkipEmulator:$LocalDevice
 }
 if (Test-Path -LiteralPath $taskEnvironmentFile) {
     $taskSavedEnvironment = Get-Content -LiteralPath $taskEnvironmentFile -Raw | ConvertFrom-Json
@@ -37,6 +53,12 @@ if (-not $SdkRoot) { $SdkRoot = $env:ANDROID_SDK_ROOT }
 if (-not $SdkRoot -or -not (Test-Path -LiteralPath (Join-Path $SdkRoot 'platform-tools\adb.exe'))) { throw 'Pass -SdkRoot with an installed Android SDK.' }
 $taskAdb = Join-Path $SdkRoot 'platform-tools\adb.exe'
 $taskEmulator = Join-Path $SdkRoot 'emulator\emulator.exe'
+if ($LocalDevice) {
+    & $taskAdb connect $Serial
+    if ((& $taskAdb -s $Serial shell getprop sys.boot_completed) -ne '1') {
+        throw 'Start the local emulator with ADB debugging enabled, then run this launcher again.'
+    }
+}
 
 if (-not $JavaHome) {
     $taskCandidates = @($env:JAVA_HOME, (Join-Path (Split-Path $taskRoot -Qualifier) 'Android studio\jbr'), (Join-Path $env:ProgramFiles 'Android\Android Studio\jbr'))
@@ -120,7 +142,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Local HTTPS gateway readiness check failed.' }
 
 if (-not $NoBuild) {
     foreach ($taskFile in @('build.gradle','settings.gradle','gradle.properties')) {
-        if (-not (Test-Path -LiteralPath $taskFile)) { Copy-Item -LiteralPath ('doc\build-templates\' + $taskFile + '.example') -Destination $taskFile }
+        if (-not (Test-Path -LiteralPath $taskFile)) { throw ('Missing checked-in build file: ' + $taskFile) }
     }
     $taskGradle = Join-Path $taskRoot 'gradlew.bat'
     if (-not (Test-Path -LiteralPath $taskGradle)) { throw 'The checked-in Gradle Wrapper is missing; pull the complete MEQ_action branch.' }
@@ -133,41 +155,49 @@ if (-not $NoBuild) {
     if ($taskBuildExit -ne 0) { throw ('Build failed; inspect ' + (Join-Path $taskLocal 'build.log')) }
 }
 
-if ($Serial -notmatch '^emulator-(\d+)$') { throw 'This launcher only provisions its dedicated Android emulator.' }
-$taskPort = $Matches[1]
-$taskConnected = (& $taskAdb devices) -match ('^' + [regex]::Escape($Serial) + '\s+device$')
-if (-not $taskConnected) {
-    if (-not (Test-Path -LiteralPath (Join-Path $env:ANDROID_AVD_HOME 'NotesAiTest.ini'))) { throw 'The dedicated NotesAiTest AVD is missing; restore the local test environment first.' }
-    $taskEmulatorArguments = @('-avd','NotesAiTest','-port',$taskPort,'-no-audio','-no-snapshot','-gpu','swiftshader_indirect','-feature','VirtioTablet','-feature','-VirtioMouse')
-    if ($Headless) { $taskEmulatorArguments += '-no-window' }
-    Start-Process -FilePath $taskEmulator -ArgumentList $taskEmulatorArguments -WindowStyle Normal -RedirectStandardOutput (Join-Path $taskLocal 'emulator.log') -RedirectStandardError (Join-Path $taskLocal 'emulator-error.log') | Out-Null
+if (-not $LocalDevice) {
+    $taskPort = $Serial.Substring('emulator-'.Length)
+    $taskConnected = (& $taskAdb devices) -match ('^' + [regex]::Escape($Serial) + '\s+device$')
+    if (-not $taskConnected) {
+        if (-not (Test-Path -LiteralPath (Join-Path $env:ANDROID_AVD_HOME 'NotesAiTest.ini'))) { throw 'The dedicated NotesAiTest AVD is missing; restore the local test environment first.' }
+        $taskEmulatorArguments = @('-avd','NotesAiTest','-port',$taskPort,'-no-audio','-no-snapshot','-gpu','swiftshader_indirect','-feature','VirtioTablet','-feature','-VirtioMouse')
+        if ($Headless) { $taskEmulatorArguments += '-no-window' }
+        Start-Process -FilePath $taskEmulator -ArgumentList $taskEmulatorArguments -WindowStyle Normal -RedirectStandardOutput (Join-Path $taskLocal 'emulator.log') -RedirectStandardError (Join-Path $taskLocal 'emulator-error.log') | Out-Null
+    }
+    $taskDeadline = (Get-Date).AddSeconds(120)
+    do {
+        $taskPreviousPreference = $ErrorActionPreference
+        try { $ErrorActionPreference = 'Continue'; $taskReady = (& $taskAdb -s $Serial shell getprop sys.boot_completed 2>$null) -eq '1' }
+        finally { $ErrorActionPreference = $taskPreviousPreference }
+        if ($taskReady) { break }
+        if ((Get-Date) -gt $taskDeadline) { throw 'Android emulator did not finish booting; inspect work/local-ai/emulator-error.log.' }
+        Start-Sleep -Milliseconds 500
+    } while ($true)
+    $taskAvdName = (& $taskAdb -s $Serial emu avd name | Select-Object -First 1).Trim()
+    if ($taskAvdName -ne 'NotesAiTest') { throw 'Refusing to provision a different emulator.' }
 }
-$taskDeadline = (Get-Date).AddSeconds(120)
-do {
-    $taskPreviousPreference = $ErrorActionPreference
-    try { $ErrorActionPreference = 'Continue'; $taskReady = (& $taskAdb -s $Serial shell getprop sys.boot_completed 2>$null) -eq '1' }
-    finally { $ErrorActionPreference = $taskPreviousPreference }
-    if ($taskReady) { break }
-    if ((Get-Date) -gt $taskDeadline) { throw 'Android emulator did not finish booting; inspect work/local-ai/emulator-error.log.' }
-    Start-Sleep -Milliseconds 500
-} while ($true)
-$taskAvdName = (& $taskAdb -s $Serial emu avd name | Select-Object -First 1).Trim()
-if ($taskAvdName -ne 'NotesAiTest') { throw 'Refusing to provision a different emulator.' }
 & $taskAdb -s $Serial reverse tcp:8765 tcp:8765
-& $taskAdb -s $Serial shell cmd alarm set-timezone Asia/Shanghai
+if ($LASTEXITCODE -ne 0) { throw 'Could not connect the emulator to the local gateway.' }
+if (-not $LocalDevice) { & $taskAdb -s $Serial shell cmd alarm set-timezone Asia/Shanghai }
 & $taskAdb -s $Serial install -r --bypass-low-target-sdk-block build\outputs\apk\debug\MiNotes-debug.apk
 if ($LASTEXITCODE -ne 0) { throw 'App install failed.' }
 & $taskAdb -s $Serial install -r --bypass-low-target-sdk-block build\outputs\apk\androidTest\debug\MiNotes-debug-androidTest.apk
 if ($LASTEXITCODE -ne 0) { throw 'Test helper install failed.' }
-foreach ($taskPermission in @('android.permission.READ_CONTACTS','android.permission.GET_ACCOUNTS','android.permission.POST_NOTIFICATIONS')) {
-    & $taskAdb -s $Serial shell pm clear-permission-flags net.micode.notes $taskPermission review-required
+if (-not $LocalDevice) {
+    foreach ($taskPermission in @('android.permission.READ_CONTACTS','android.permission.GET_ACCOUNTS','android.permission.POST_NOTIFICATIONS')) {
+        & $taskAdb -s $Serial shell pm clear-permission-flags net.micode.notes $taskPermission review-required
+    }
 }
 & $taskPython scripts\local_ai_device.py --adb $taskAdb --serial $Serial
 if ($LASTEXITCODE -ne 0) { throw 'Local configuration transfer failed.' }
-& $taskAdb -s $Serial shell am instrument -w -r -e notes_local_setup true -e class 'net.micode.notes.LocalAiSetupTest#testConfigureLocalAiAndSeedExamples' net.micode.notes.test/android.test.InstrumentationTestRunner *> (Join-Path $taskLocal 'setup.log')
+$taskSetupMethod = if ($LocalDevice) { 'testConfigureLocalAiOnly' } else { 'testConfigureLocalAiAndSeedExamples' }
+& $taskAdb -s $Serial shell am instrument -w -r -e notes_local_setup true -e class ('net.micode.notes.LocalAiSetupTest#' + $taskSetupMethod) net.micode.notes.test/android.test.InstrumentationTestRunner *> (Join-Path $taskLocal 'setup.log')
 if (-not (Select-String -LiteralPath (Join-Path $taskLocal 'setup.log') -Pattern 'OK \(1 test\)')) { throw 'Local setup failed; inspect work/local-ai/setup.log.' }
 & $taskAdb -s $Serial shell input keyevent KEYCODE_WAKEUP
 & $taskAdb -s $Serial shell wm dismiss-keyguard
 & $taskAdb -s $Serial shell am start -n net.micode.notes/.ui.NotesListActivity -f 0x10008000
-& $taskPython scripts\local_ai_device.py --adb $taskAdb --serial $Serial --dismiss-system-dialog
-Write-Output 'Ready: click Xiaojian to open the note companion. Use Functions for text and mind maps, or Images for local OCR. See doc/AI功能测试指南.md.'
+if (-not $LocalDevice) {
+    & $taskPython scripts\local_ai_device.py --adb $taskAdb --serial $Serial --dismiss-system-dialog
+}
+Write-Output 'Ready: open Xiaojian to use the local AI gateway.'
+if ($taskResumeSupervisor) { Start-ScheduledTask -TaskName 'MiNotes-Local-AI' }

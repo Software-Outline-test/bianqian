@@ -11,7 +11,7 @@
     <string name="note_list_load_failed">列表刷新失败，已保存的内容不受影响，请重试。</string>
     <string-array name="note_sort_modes">
         <item>修改时间：从新到旧</item>
-        <item>创建时间：从新到旧</item>
+        <item>修改时间：从旧到新</item>
         <item>标题：升序</item>
         <item>标题：降序</item>
     </string-array>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="selection_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="selection_delete_notes">
+        <item quantity="one">Move the selected note to the recycle bin?</item>
+        <item quantity="other">Move the %1$d selected notes to the recycle bin?</item>
+    </plurals>
+    <plurals name="selection_delete_folders">
+        <item quantity="one">Move the selected folder and its notes to the recycle bin?</item>
+        <item quantity="other">Move the %1$d selected items to the recycle bin? Notes inside selected folders will also be moved.</item>
+    </plurals>
+</resources>

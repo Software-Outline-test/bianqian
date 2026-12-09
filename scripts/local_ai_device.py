@@ -1,4 +1,4 @@
-"""Provision the dedicated emulator via stdin; never put credentials in argv or output."""
+"""Provision a local test emulator via stdin; never put credentials in argv or output."""
 import argparse
 import json
 import subprocess

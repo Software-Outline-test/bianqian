@@ -45,8 +45,6 @@
     <string name="menu_search">搜尋</string>
     <string name="menu_delete">刪除</string>
     <string name="menu_move">移動到文件夾</string>
-    <string name="menu_select_title">選中了 %d 項</string>
-    <string name="menu_select_none">沒有選中項，操作無效</string>
     <string name="menu_select_all">全選</string>
     <string name="menu_deselect_all">取消全選</string>
     <string name="menu_font_size">文字大小</string>
@@ -56,7 +54,6 @@
     <string name="menu_font_super">超大</string>
     <string name="menu_list_mode">進入清單模式</string>
     <string name="menu_normal_mode">退出清單模式</string>
-    <string name="menu_folder_delete">刪除文件夾</string>
     <string name="folder_exist">文件夾 %1$s 已存在，請重新命名</string>
     <string name="menu_share">分享</string>
     <string name="menu_send_to_desktop">發送到桌面</string>
@@ -70,8 +67,6 @@
     <string name="shortcut_widget_alternative">如需將便籤放到目前桌面，請長按桌面空白處，選擇「小工具」，再新增「便籤」小工具。</string>
     <string name="shortcut_manual_alternative">已將這條便籤加入應用程式捷徑。請長按「便籤」應用程式圖示，將這條便籤拖到桌面。如果桌面沒有顯示捷徑，也可以長按桌面空白處新增「便籤」小工具。</string>
     <string name="alert_title_delete">刪除</string>
-    <string name="alert_message_delete_notes">将所选的 %d 条便签移至回收站？</string>
-    <string name="alert_message_delete_folder">将此文件夹及其中的便签移至回收站？之后可以恢复。</string>
     <string name="error_sdcard_export">導出至所選檔案時發生錯誤</string>
     <string name="exported_to_selected_file">便籤已導出至所選檔案。</string>
     <string name="error_note_not_exist">要查看的便籤不存在</string>

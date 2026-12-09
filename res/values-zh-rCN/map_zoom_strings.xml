@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_map_zoom_out">－</string>
+    <string name="agent_map_zoom_in">＋</string>
+    <string name="agent_map_zoom_out_description">缩小思维导图</string>
+    <string name="agent_map_zoom_in_description">放大思维导图</string>
+</resources>

@@ -7,13 +7,8 @@ import android.content.ContentUris;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.os.SystemClock;
-import android.view.InputDevice;
-import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.widget.EditText;
-import android.widget.PopupMenu;
 
 import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.NoteColumns;
@@ -29,8 +24,10 @@ import net.micode.notes.ui.NotesListActivity;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
-/** Mouse gestures, pinning, sorting, folder operations and migration invariants. */
+/** Unified list management, transactional pinning, sorting and migration invariants. */
 public class PinSortTest extends NoteFeatureTestCase {
     public void testPinNoteAndFolderPreservesContentAndEditDates() {
         WorkingNote note = saved("original body", 0);
@@ -66,12 +63,16 @@ public class PinSortTest extends NoteFeatureTestCase {
     public void testDateSortPartitionsPinsAndFoldersBeforeOrdinaryNotes() {
         long f = folder("ordinary folder", 0);
         WorkingNote a = saved("a", 0), b = saved("b", 0), pin = saved("pin", 0);
-        date(a.getNoteId(), 100, 20); date(b.getNoteId(), 200, 10); date(pin.getNoteId(), 1, 1);
+        // Creation dates deliberately disagree with the requested modification-time order.
+        date(a.getNoteId(), 100, 10); date(b.getNoteId(), 200, 20); date(pin.getNoteId(), 1, 1);
         assertTrue(NoteOrdering.setPinned(resolver, pin.getNoteId(), false, true));
         assertEquals(Arrays.asList(pin.getNoteId(), f, b.getNoteId(), a.getNoteId()), ordered(NoteOrdering.MODIFIED));
-        assertEquals(Arrays.asList(pin.getNoteId(), f, a.getNoteId(), b.getNoteId()), ordered(NoteOrdering.CREATED));
+        assertEquals(Arrays.asList(pin.getNoteId(), f, a.getNoteId(), b.getNoteId()), ordered(NoteOrdering.MODIFIED_ASC));
         assertTrue(NoteOrdering.setPinned(resolver, f, false, true));
         assertEquals(Arrays.asList(f, pin.getNoteId(), b.getNoteId(), a.getNoteId()), ordered(NoteOrdering.MODIFIED));
+        assertEquals(Arrays.asList(f, pin.getNoteId(), a.getNoteId(), b.getNoteId()), ordered(NoteOrdering.MODIFIED_ASC));
+        date(a.getNoteId(), 200, 10);
+        assertEquals(Arrays.asList(f, pin.getNoteId(), b.getNoteId(), a.getNoteId()), ordered(NoteOrdering.MODIFIED_ASC));
     }
 
     public void testTitleSortUsesExactDisplayedFallbackAndStableTies() {
@@ -178,53 +179,55 @@ public class PinSortTest extends NoteFeatureTestCase {
         assertEquals(0, number(note.getNoteId(), NoteColumns.PINNED));
     }
 
-    public void testPrimaryFolderClickOpensFolderWithoutPinning() throws Exception {
-        long f = folder("folder", 0); saved("child", f);
-        openHome(); waitRows(f);
-        mouse(f, false);
-        waitFolder(f);
+    public void testBatchPinRollsBackWhenAnySelectedStateIsStale() {
+        WorkingNote first = saved("first", 0), stale = saved("stale", 0);
+        Map<Long, Boolean> expected = new LinkedHashMap<Long, Boolean>();
+        expected.put(first.getNoteId(), false); expected.put(stale.getNoteId(), false);
+        assertTrue(NoteOrdering.setPinned(resolver, stale.getNoteId(), false, true));
+        assertFalse(NoteOrdering.setPinned(resolver, expected, true));
+        assertEquals(0, number(first.getNoteId(), NoteColumns.PINNED));
+        assertEquals(1, number(stale.getNoteId(), NoteColumns.PINNED));
+        assertEquals("first", WorkingNote.load(context, first.getNoteId()).getContent());
+    }
+
+    public void testMixedNoteAndFolderBatchPinPreservesDatesAndCanUnpin() {
+        WorkingNote note = saved("keep body", 0); long f = folder("keep folder", 0);
+        long noteDate = number(note.getNoteId(), NoteColumns.MODIFIED_DATE);
+        long folderDate = number(f, NoteColumns.MODIFIED_DATE);
+        Map<Long, Boolean> expected = new LinkedHashMap<Long, Boolean>();
+        expected.put(note.getNoteId(), false); expected.put(f, false);
+        assertTrue(NoteOrdering.setPinned(resolver, expected, true));
+        expected.put(note.getNoteId(), true); expected.put(f, true);
+        assertTrue(NoteOrdering.setPinned(resolver, expected, false));
+        assertEquals(0, number(note.getNoteId(), NoteColumns.PINNED));
         assertEquals(0, number(f, NoteColumns.PINNED));
-        onMain(() -> assertNull(popup()));
+        assertEquals(noteDate, number(note.getNoteId(), NoteColumns.MODIFIED_DATE));
+        assertEquals(folderDate, number(f, NoteColumns.MODIFIED_DATE));
     }
 
-    public void testRealAndroidWindowMouseDispatchOpensSecondaryMenu() throws Exception {
-        long f = folder("window mouse dispatch", 0);
-        openHome(); waitRows(f);
-        SystemClock.sleep(300);
-        int[] point = new int[2];
-        onMain(() -> {
-            View child = row(f);
-            child.getLocationOnScreen(point);
-            point[0] += child.getWidth() / 2;
-            point[1] += child.getHeight() / 2;
-        });
-        MotionEvent.PointerProperties p = new MotionEvent.PointerProperties();
-        p.id = 0; p.toolType = MotionEvent.TOOL_TYPE_MOUSE;
-        MotionEvent.PointerCoords c = new MotionEvent.PointerCoords();
-        c.x = point[0]; c.y = point[1]; c.pressure = 1; c.size = 1;
-        long downTime = SystemClock.uptimeMillis();
-        for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-            MotionEvent event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, 1,
-                    new MotionEvent.PointerProperties[] {p}, new MotionEvent.PointerCoords[] {c}, 0,
-                    action == MotionEvent.ACTION_DOWN ? MotionEvent.BUTTON_SECONDARY : 0,
-                    1, 1, 0, 0, InputDevice.SOURCE_MOUSE, 0);
-            try { assertTrue(getInstrumentation().getUiAutomation().injectInputEvent(event, true)); }
-            finally { event.recycle(); }
-        }
-        waitFor(() -> popup() != null);
-        onMain(() -> {
-            assertEquals(0L, get(home, NotesListActivity.class, "mCurrentFolderId"));
-            assertNotNull(popup().getMenu().findItem(R.id.menu_pin_note));
-            assertNotNull(popup().getMenu().findItem(R.id.menu_rename_folder));
-        });
+    public void testBatchPinRejectsRecycledMembersWithoutPartialChanges() {
+        WorkingNote note = saved("active", 0); long f = folder("recycled", 0);
+        assertTrue(RecycleBin.trash(resolver, ids(f)).success);
+        Map<Long, Boolean> expected = new LinkedHashMap<Long, Boolean>();
+        expected.put(note.getNoteId(), false); expected.put(f, false);
+        assertFalse(NoteOrdering.setPinned(resolver, expected, true));
+        assertEquals(0, number(note.getNoteId(), NoteColumns.PINNED));
+        assertFalse(NoteOrdering.setPinned(resolver, new LinkedHashMap<Long, Boolean>(), true));
     }
 
-    public void testPrimaryNoteClickOpensEditorWithoutPinning() throws Exception {
-        WorkingNote note = saved("open by primary", 0);
+    public void testClickFolderOpensFolderWithoutEnteringManagement() throws Exception {
+        long f = folder("folder", 0); saved("child", f);
+        openHome(); waitRows(f); tap(f); waitFolder(f);
+        assertEquals(0, number(f, NoteColumns.PINNED));
+        onMain(() -> assertFalse(adapter().isInChoiceMode()));
+    }
+
+    public void testClickNoteOpensEditorWithoutPinning() throws Exception {
+        WorkingNote note = saved("open by tap", 0);
         openHome(); waitRows(note.getNoteId());
         Instrumentation.ActivityMonitor monitor = getInstrumentation().addMonitor(NoteEditActivity.class.getName(), null, false);
         try {
-            mouse(note.getNoteId(), false);
+            tap(note.getNoteId());
             editor = (NoteEditActivity) getInstrumentation().waitForMonitorWithTimeout(monitor, 5000);
             assertNotNull(editor);
             assertEquals(note.getNoteId(), ((WorkingNote) get(editor, NoteEditActivity.class, "mWorkingNote")).getNoteId());
@@ -232,77 +235,102 @@ public class PinSortTest extends NoteFeatureTestCase {
         } finally { getInstrumentation().removeMonitor(monitor); }
     }
 
-    public void testSecondaryNoteClickOffersPinAndUnpinWithoutOpeningEditor() throws Exception {
-        WorkingNote note = saved("右键便签", 0);
-        openHome(); waitRows(note.getNoteId());
+    public void testLongPressNoteOffersPinAndUnpinWithoutNavigation() throws Exception {
+        WorkingNote note = saved("long press note", 0);
+        openHome(); waitRows(note.getNoteId()); longPress(note.getNoteId());
         onMain(() -> {
-            home.onItemLongClick(list(), row(note.getNoteId()), 0, note.getNoteId());
             assertTrue(adapter().isInChoiceMode());
+            assertEquals(View.VISIBLE, home.findViewById(R.id.selection_actions).getVisibility());
+            assertEquals(View.GONE, home.findViewById(R.id.selection_rename).getVisibility());
+            assertEquals(0L, get(home, NotesListActivity.class, "mCurrentFolderId"));
+            home.findViewById(R.id.selection_pin).performClick();
         });
-        mouse(note.getNoteId(), true);
-        onMain(() -> {
-            assertNotNull(popup());
-            assertEquals(1, popup().getMenu().size());
-            assertEquals(home.getString(R.string.menu_pin_note), popup().getMenu().findItem(R.id.menu_pin_note).getTitle());
-            assertFalse(adapter().isInChoiceMode());
-        });
-        capture("pin-note-context.png");
-        onMain(() -> popup().getMenu().performIdentifierAction(R.id.menu_pin_note, 0));
         waitPinned(note.getNoteId(), true);
-        capture("pin-note-list.png");
-        mouse(note.getNoteId(), true);
+        longPress(note.getNoteId());
         onMain(() -> {
-            assertEquals(home.getString(R.string.menu_unpin_note), popup().getMenu().findItem(R.id.menu_pin_note).getTitle());
-            popup().getMenu().performIdentifierAction(R.id.menu_pin_note, 0);
+            assertEquals(home.getString(R.string.menu_unpin_note),
+                    ((android.widget.Button) home.findViewById(R.id.selection_pin)).getText().toString());
+            home.findViewById(R.id.selection_pin).performClick();
         });
         waitPinned(note.getNoteId(), false);
-        onMain(() -> assertEquals(View.GONE, row(note.getNoteId()).findViewById(R.id.iv_pinned).getVisibility()));
     }
 
-    public void testSecondaryFolderOffersPinAndRenameWithoutOpeningFolder() throws Exception {
-        long f = folder("原文件夹", 0); WorkingNote child = saved("child", f);
-        openHome(); waitRows(f);
-        mouse(f, true);
+    public void testLongPressFolderSelectsAndAllowsRename() throws Exception {
+        long f = folder("original", 0); WorkingNote child = saved("child", f);
+        openHome(); waitRows(f); longPress(f);
         onMain(() -> {
-            assertEquals(3, popup().getMenu().size());
-            assertNotNull(popup().getMenu().findItem(R.id.menu_rename_folder));
+            assertTrue(adapter().isInChoiceMode());
             assertEquals(0L, get(home, NotesListActivity.class, "mCurrentFolderId"));
-        });
-        capture("pin-folder-context.png");
-        onMain(() -> popup().getMenu().performIdentifierAction(R.id.menu_rename_folder, 0));
-        onMain(() -> {
+            assertEquals(View.VISIBLE, home.findViewById(R.id.selection_rename).getVisibility());
+            assertEquals(View.VISIBLE, row(f).findViewById(android.R.id.checkbox).getVisibility());
+            home.findViewById(R.id.selection_rename).performClick();
             AlertDialog dialog = (AlertDialog) get(home, NotesListActivity.class, "mFolderDialog");
-            ((EditText) dialog.findViewById(R.id.et_foler_name)).setText("  重命名文件夹  ");
+            ((EditText) dialog.findViewById(R.id.et_foler_name)).setText("  renamed  ");
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         });
-        waitName(f, "重命名文件夹");
-        mouse(f, true);
-        onMain(() -> popup().getMenu().performIdentifierAction(R.id.menu_pin_note, 0));
-        waitPinned(f, true);
+        waitName(f, "renamed");
         assertEquals(f, number(child.getNoteId(), NoteColumns.PARENT_ID));
+        onMain(() -> assertFalse(adapter().isInChoiceMode()));
     }
 
-    public void testMixedSecondaryEventsShowOnlyOneMenuAndCancelDoesNotClick() throws Exception {
-        long f = folder("mouse sequence", 0);
-        openHome(); waitRows(f);
+    public void testMixedSelectionHidesRenameAndPinsAllMembers() throws Exception {
+        long f = folder("mixed", 0); WorkingNote note = saved("mixed note", 0);
+        assertTrue(NoteOrdering.setPinned(resolver, f, false, true));
+        openHome(); waitRows(f, note.getNoteId()); longPress(f); tap(note.getNoteId());
         onMain(() -> {
-            View child = row(f); float x = child.getWidth() / 2f, y = child.getTop() + child.getHeight() / 2f;
-            dispatch(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_SECONDARY, x, y, false);
-            dispatch(MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.BUTTON_SECONDARY, x, y, true);
-            dispatch(MotionEvent.ACTION_BUTTON_RELEASE, 0, x, y, true);
-            PopupMenu first = popup(); assertNotNull(first);
-            dispatch(MotionEvent.ACTION_UP, 0, x, y, false);
-            assertSame(first, popup());
-            first.dismiss();
-            dispatch(MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.BUTTON_SECONDARY, x, y, true);
-            dispatch(MotionEvent.ACTION_BUTTON_RELEASE, 0, x, y, true);
-            assertNotNull(popup());
-            popup().dismiss();
-            dispatch(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_SECONDARY, x, y, false);
-            dispatch(MotionEvent.ACTION_CANCEL, 0, x, y, false);
-            assertNull(popup());
+            assertEquals(2, adapter().getSelectedCount());
+            assertEquals(View.GONE, home.findViewById(R.id.selection_rename).getVisibility());
+            assertEquals(View.GONE, home.findViewById(R.id.selection_move).getVisibility());
+            assertEquals(home.getString(R.string.menu_pin_note),
+                    ((android.widget.Button) home.findViewById(R.id.selection_pin)).getText().toString());
+            home.findViewById(R.id.selection_pin).performClick();
         });
-        mouse(f, false); waitFolder(f);
+        waitPinned(note.getNoteId(), true);
+        assertEquals(1, number(f, NoteColumns.PINNED));
+        onMain(() -> assertFalse(adapter().isInChoiceMode()));
+    }
+
+    public void testSelectAllIncludesFoldersAndEmptySelectionDisablesActions() throws Exception {
+        long f = folder("all", 0); WorkingNote note = saved("note", 0);
+        openHome(); waitRows(f, note.getNoteId()); longPress(f);
+        onMain(() -> {
+            home.findViewById(R.id.selection_all).performClick();
+            assertEquals(ids(f, note.getNoteId()), adapter().getSelectedItemIds());
+            assertTrue(adapter().isAllSelected());
+            home.findViewById(R.id.selection_all).performClick();
+            assertEquals(0, adapter().getSelectedCount());
+            assertFalse(home.findViewById(R.id.selection_pin).isEnabled());
+            assertFalse(home.findViewById(R.id.selection_delete).isEnabled());
+            assertEquals(View.GONE, home.findViewById(R.id.selection_rename).getVisibility());
+            home.findViewById(R.id.selection_cancel).performClick();
+            assertFalse(adapter().isInChoiceMode());
+            assertEquals(View.VISIBLE, home.findViewById(R.id.more_options).getVisibility());
+        });
+    }
+
+    public void testTapWhileSelectingTogglesWithoutOpeningFolder() throws Exception {
+        long f = folder("stay home", 0); WorkingNote note = saved("stay too", 0);
+        openHome(); waitRows(f, note.getNoteId()); longPress(note.getNoteId()); tap(f);
+        onMain(() -> {
+            assertEquals(ids(f, note.getNoteId()), adapter().getSelectedItemIds());
+            assertEquals(0L, get(home, NotesListActivity.class, "mCurrentFolderId"));
+        });
+        tap(f);
+        onMain(() -> assertEquals(ids(note.getNoteId()), adapter().getSelectedItemIds()));
+    }
+
+    public void testBackExitsManagementBeforeLeavingFolder() throws Exception {
+        long f = folder("back", 0); WorkingNote note = saved("inside", f);
+        openHome(); waitRows(f); tap(f); waitFolder(f); waitRows(note.getNoteId());
+        longPress(note.getNoteId());
+        onMain(() -> {
+            home.onBackPressed();
+            assertFalse(adapter().isInChoiceMode());
+            assertEquals(f, get(home, NotesListActivity.class, "mCurrentFolderId"));
+            assertEquals(View.VISIBLE, home.findViewById(R.id.btn_new_note).getVisibility());
+            home.onBackPressed();
+            assertEquals(0L, get(home, NotesListActivity.class, "mCurrentFolderId"));
+        });
     }
 
     public void testSortSelectionPersistsAndAppliesAfterRecreation() throws Exception {
@@ -316,9 +344,7 @@ public class PinSortTest extends NoteFeatureTestCase {
             Activity recreated = getInstrumentation().waitForMonitorWithTimeout(monitor, 5000);
             assertNotNull(recreated); home = (NotesListActivity) recreated;
             waitRows(b.getNoteId(), a.getNoteId());
-            onMain(() -> assertEquals(NoteOrdering.TITLE_DESC, get(home, NotesListActivity.class, "mSortMode")));
             chooseSort(NoteOrdering.TITLE_ASC); waitRows(a.getNoteId(), b.getNoteId());
-            capture("pin-sort-title.png");
         } finally { getInstrumentation().removeMonitor(monitor); }
     }
 
@@ -333,90 +359,46 @@ public class PinSortTest extends NoteFeatureTestCase {
         chooseSort(NoteOrdering.TITLE_DESC); waitRows(a.getNoteId(), b.getNoteId());
     }
 
-    public void testExternalReorderClearsPositionalSelection() throws Exception {
+    public void testExternalReorderPreservesSelectedId() throws Exception {
         WorkingNote a = saved("a", 0), b = saved("b", 0);
-        date(a.getNoteId(), 100, 10); date(b.getNoteId(), 200, 20);
-        openHome(); waitRows(b.getNoteId(), a.getNoteId());
-        onMain(() -> home.onItemLongClick(list(), row(b.getNoteId()), 0, b.getNoteId()));
-        onMain(() -> assertTrue(adapter().isInChoiceMode()));
-        ContentValues values = new ContentValues(); values.put(NoteColumns.MODIFIED_DATE, 300);
-        target.getContentResolver().update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, a.getNoteId()), values, null, null);
+        date(a.getNoteId(), 1000, 1000); date(b.getNoteId(), 2000, 2000);
+        openHome(); waitRows(b.getNoteId(), a.getNoteId()); longPress(b.getNoteId());
+        assertTrue(NoteOrdering.setPinned(resolver, a.getNoteId(), false, true));
+        target.getContentResolver().notifyChange(Notes.CONTENT_NOTE_URI, null);
         waitRows(a.getNoteId(), b.getNoteId());
         onMain(() -> {
-            assertFalse(adapter().isInChoiceMode());
-            assertEquals(View.VISIBLE, home.findViewById(R.id.more_options).getVisibility());
+            assertTrue(adapter().isInChoiceMode());
+            assertEquals(ids(b.getNoteId()), adapter().getSelectedItemIds());
         });
     }
 
     public void testInsideFolderRespectsTitleSortAndPinChanges() throws Exception {
-        long f = folder("folder", 0);
-        WorkingNote a = saved("Alpha", f), b = saved("Beta", f);
+        long f = folder("folder", 0); WorkingNote a = saved("Alpha", f), b = saved("Beta", f);
         assertTrue(NoteOrdering.setPinned(resolver, b.getNoteId(), false, true));
-        openHome(); waitRows(f); mouse(f, false); waitFolder(f);
-        waitRows(b.getNoteId(), a.getNoteId());
+        openHome(); waitRows(f); tap(f); waitFolder(f);
         chooseSort(NoteOrdering.TITLE_ASC); waitRows(b.getNoteId(), a.getNoteId());
-        mouse(b.getNoteId(), true);
-        onMain(() -> popup().getMenu().performIdentifierAction(R.id.menu_pin_note, 0));
+        longPress(b.getNoteId()); onMain(() -> home.findViewById(R.id.selection_pin).performClick());
         waitRows(a.getNoteId(), b.getNoteId());
     }
 
-    public void testFolderLongPressDoesNotOpenActionsOrNavigate() throws Exception {
-        long f = folder("long press must not show folder actions", 0);
-        openHome(); waitRows(f);
-        int[] point = new int[2];
+    public void testFolderDeletionRequiresConfirmationAndIsRecoverable() throws Exception {
+        long f = folder("delete folder", 0); WorkingNote child = saved("keep child body", f);
+        openHome(); waitRows(f); longPress(f);
         onMain(() -> {
-            View child = row(f); child.getLocationOnScreen(point);
-            point[0] += child.getWidth() / 2; point[1] += child.getHeight() / 2;
+            home.findViewById(R.id.selection_delete).performClick();
+            ((AlertDialog) get(home, NotesListActivity.class, "mFolderDialog"))
+                    .getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
         });
-        MotionEvent.PointerProperties p = new MotionEvent.PointerProperties();
-        p.id = 0; p.toolType = MotionEvent.TOOL_TYPE_FINGER;
-        MotionEvent.PointerCoords c = new MotionEvent.PointerCoords();
-        c.x = point[0]; c.y = point[1]; c.pressure = 1; c.size = 1;
-        long downTime = SystemClock.uptimeMillis();
-        for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-            MotionEvent event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, 1,
-                    new MotionEvent.PointerProperties[] {p}, new MotionEvent.PointerCoords[] {c},
-                    0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
-            try { assertTrue(getInstrumentation().getUiAutomation().injectInputEvent(event, true)); }
-            finally { event.recycle(); }
-            if (action == MotionEvent.ACTION_DOWN) { SystemClock.sleep(ViewConfiguration.getLongPressTimeout() + 200); }
-        }
-        SystemClock.sleep(200);
-        onMain(() -> {
-            assertNull(popup());
-            assertFalse(list().showContextMenu());
-            assertEquals(0L, get(home, NotesListActivity.class, "mCurrentFolderId"));
-            assertFalse(adapter().isInChoiceMode());
-        });
-        mouse(f, true);
-        onMain(() -> {
-            assertNotNull(popup());
-            assertNotNull(popup().getMenu().findItem(R.id.menu_pin_note));
-            assertNotNull(popup().getMenu().findItem(R.id.menu_rename_folder));
-        });
-    }
-
-    public void testSecondaryFolderDeletionRequiresConfirmationAndIsRecoverable() throws Exception {
-        long f = folder("right click delete folder", 0);
-        long childId = 900000000000L + Math.abs(System.nanoTime() % 10000000000L);
-        ContentValues values = new ContentValues();
-        values.put(NoteColumns.ID, childId); values.put(NoteColumns.PARENT_ID, f);
-        resolver.insert(Notes.CONTENT_NOTE_URI, values);
-        WorkingNote child = WorkingNote.load(context, childId);
-        child.setWorkingText("folder child preserved"); assertTrue(child.saveNote());
-        openHome(); waitRows(f);
-        mouse(f, true);
-        onMain(() -> popup().getMenu().performIdentifierAction(R.id.menu_delete_folder, 0));
-        onMain(() -> ((AlertDialog) get(home, NotesListActivity.class, "mFolderDialog"))
-                .getButton(AlertDialog.BUTTON_NEGATIVE).performClick());
         assertEquals(0, RecycleBin.count(resolver));
-        mouse(f, true);
-        onMain(() -> popup().getMenu().performIdentifierAction(R.id.menu_delete_folder, 0));
-        onMain(() -> ((AlertDialog) get(home, NotesListActivity.class, "mFolderDialog"))
-                .getButton(AlertDialog.BUTTON_POSITIVE).performClick());
+        onMain(() -> {
+            home.findViewById(R.id.selection_delete).performClick();
+            ((AlertDialog) get(home, NotesListActivity.class, "mFolderDialog"))
+                    .getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });
         waitFor(() -> adapter().getCount() == 0 && !(Boolean) get(home, NotesListActivity.class, "mRecycleBusy"));
         assertEquals(2, RecycleBin.count(resolver));
-        assertEquals("folder child preserved", WorkingNote.load(context, childId).getContent());
+        assertTrue(RecycleBin.restore(resolver, ids(f)).success);
+        assertEquals("keep child body", WorkingNote.load(context, child.getNoteId()).getContent());
+        assertEquals(f, number(child.getNoteId(), NoteColumns.PARENT_ID));
     }
-
 }

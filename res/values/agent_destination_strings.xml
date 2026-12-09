@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_select_write_target">Choose the note to update</string>
+    <string name="agent_insert_map_target">Insert into “%1$s”</string>
+    <string name="agent_target_not_found">No active note matches “%1$s”. Nothing was saved.</string>
+    <string name="agent_target_empty">There are no active notes to update. Nothing was saved.</string>
+    <string name="agent_target_untitled">Untitled note</string>
+    <string name="agent_target_home">Home</string>
+    <string name="agent_target_description">Folder: %1$s · %2$s\n%3$s</string>
+    <string name="agent_target_previous">Previous page</string>
+    <string name="agent_target_next">Next page</string>
+    <string name="agent_confirm_new_note">Create a new note?</string>
+    <string name="agent_confirm_existing_note">Save the result to “%1$s”?</string>
+    <string name="agent_confirm_new_action">Create note</string>
+    <string name="agent_confirm_append_action">Append to note</string>
+    <string name="agent_confirm_replace_action">Replace body</string>
+    <string name="agent_save_failed_source">The original source has not been read completely. Nothing was saved.</string>
+    <string name="agent_save_failed_target">The selected note changed or is unavailable. Nothing was saved.</string>
+    <string name="agent_save_failed_format">The generated note format is invalid. Nothing was saved.</string>
+    <string name="agent_save_failed_generic">The note operation failed. Please try again.</string>
+</resources>

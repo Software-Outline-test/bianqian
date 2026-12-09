@@ -1,4 +1,4 @@
-"""No note persistence. Run ONE worker: budgets and deduplication are process-local."""
+"""No note persistence. Run ONE worker: daily request counts and deduplication are process-local."""
 import asyncio
 import hashlib
 import hmac
@@ -30,7 +30,6 @@ log.propagate = False
 class Settings:
     token_hashes: dict[str, str] = field(default_factory=dict)
     daily_requests: int = 100
-    global_token_budget: int = 200000
     context_tokens: int = 32768
     output_tokens: int = 4096
     request_timeout: float = 24
@@ -50,11 +49,9 @@ class Settings:
             tokens["local"] = hashlib.sha256(personal_token.encode()).hexdigest()
         settings = cls(token_hashes=tokens,
                        daily_requests=int(config.get("AI_DAILY_REQUESTS", "100")),
-                       global_token_budget=int(config.get("AI_GLOBAL_TOKEN_BUDGET", "200000")),
                        context_tokens=int(config.get("AI_CONTEXT_TOKENS", "32768")),
                        output_tokens=int(config.get("AI_OUTPUT_TOKENS", "4096")))
-        if min(settings.daily_requests, settings.global_token_budget,
-               settings.context_tokens, settings.output_tokens) <= 0:
+        if min(settings.daily_requests, settings.context_tokens, settings.output_tokens) <= 0:
             raise RuntimeError("AI limits must be positive")
         return settings
 
@@ -72,7 +69,7 @@ def create_app(settings: Settings | None = None, provider=None, catalog=None) ->
     # Keys contain subject/request identity and hashes only; completed note results are never cached.
     jobs = {}
     counts = {}
-    budget = {"day": datetime.now(timezone.utc).date(), "used": 0, "reserved": 0}
+    daily = {"day": datetime.now(timezone.utc).date()}
 
     @app.middleware("http")
     async def bounded_body(request: Request, call_next):
@@ -129,10 +126,10 @@ def create_app(settings: Settings | None = None, provider=None, catalog=None) ->
     async def transform(request: TransformRequest, authorization: str = Header(default="")):
         subject = authenticate(authorization)
         today = datetime.now(timezone.utc).date()
-        if today != budget["day"] and not any(job[1] is not None for job in jobs.values()):
+        if today != daily["day"] and not any(job[1] is not None for job in jobs.values()):
             jobs.clear()
             counts.clear()
-            budget.update(day=today, used=0, reserved=0)
+            daily["day"] = today
         key = (subject, request.request_id)
         fingerprint = hashlib.sha256(request.model_dump_json().encode()).hexdigest()
         if key in jobs:
@@ -146,15 +143,10 @@ def create_app(settings: Settings | None = None, provider=None, catalog=None) ->
                 raise HTTPException(429, "DAILY_LIMIT")
             if sum(job[1] is not None for job in jobs.values()) >= 8:
                 raise HTTPException(429, "GATEWAY_BUSY")
-            # Reserve the entire configured context per call: no concurrent budget oversubscription.
-            reserve = 2 * settings.context_tokens
-            if budget["used"] + budget["reserved"] + reserve > settings.global_token_budget:
-                raise HTTPException(429, "BUDGET_LIMIT")
             counts[subject] = counts.get(subject, 0) + 1
-            budget["reserved"] += reserve
 
             async def execute():
-                usage = reserve  # Failed/timeout calls may still be billed; retain conservative charge.
+                usage = 2 * settings.context_tokens  # Log estimate if upstream usage is unknown.
                 started = time.monotonic()
                 chosen_provider = provider
                 try:
@@ -184,8 +176,6 @@ def create_app(settings: Settings | None = None, provider=None, catalog=None) ->
                 except Exception:
                     raise GatewayError("INVALID_MODEL_RESULT") from None
                 finally:
-                    budget["reserved"] -= reserve
-                    budget["used"] += max(0, usage)
                     jobs[key] = (fingerprint, None)
                     log.info("request=%s prompt=%s model=%s elapsed_ms=%d tokens=%d", request.request_id,
                              PROMPT_VERSION, getattr(getattr(chosen_provider, "config", None), "model", "test"),
@@ -204,10 +194,10 @@ def create_app(settings: Settings | None = None, provider=None, catalog=None) ->
     async def plan_agent(request: AgentRequest, authorization: str = Header(default="")):
         subject = authenticate(authorization)
         today = datetime.now(timezone.utc).date()
-        if today != budget["day"] and not any(job[1] is not None for job in jobs.values()):
+        if today != daily["day"] and not any(job[1] is not None for job in jobs.values()):
             jobs.clear()
             counts.clear()
-            budget.update(day=today, used=0, reserved=0)
+            daily["day"] = today
         if not isinstance(provider, ModelProvider) or catalog is None:
             raise HTTPException(503, "AGENT_NOT_CONFIGURED")
         key = (subject, "agent:" + request.request_id)
@@ -223,13 +213,9 @@ def create_app(settings: Settings | None = None, provider=None, catalog=None) ->
                 raise HTTPException(429, "DAILY_LIMIT")
             if sum(job[1] is not None for job in jobs.values()) >= 8:
                 raise HTTPException(429, "GATEWAY_BUSY")
-            reserve = settings.context_tokens
-            if budget["used"] + budget["reserved"] + reserve > settings.global_token_budget:
-                raise HTTPException(429, "BUDGET_LIMIT")
             counts[subject] = counts.get(subject, 0) + 1
-            budget["reserved"] += reserve
             async def execute_agent():
-                usage = reserve
+                usage = settings.context_tokens  # Log estimate if upstream usage is unknown.
                 try:
                     async def invoke():
                         chosen = await catalog.choose(request.model, provider.config.model)
@@ -241,6 +227,7 @@ def create_app(settings: Settings | None = None, provider=None, catalog=None) ->
                 except asyncio.TimeoutError:
                     raise GatewayError("MODEL_TIMEOUT", 504) from None
                 except GatewayError as error:
+                    log.warning("agent_failure request=%s code=%s", request.request_id, error.code)
                     if error.usage is not None:
                         usage = error.usage
                     if error.code in {"MODEL_NOT_AVAILABLE", "MODEL_NOT_TEXT", "NO_TEXT_MODELS", "MODEL_LIST_NOT_CONFIGURED",
@@ -251,8 +238,6 @@ def create_app(settings: Settings | None = None, provider=None, catalog=None) ->
                 except Exception:
                     raise GatewayError("INVALID_AGENT_RESULT") from None
                 finally:
-                    budget["reserved"] -= reserve
-                    budget["used"] += max(0, usage)
                     jobs[key] = (fingerprint, None)
                     log.info("agent_request=%s tokens=%d", request.request_id, usage)
             task = asyncio.create_task(execute_agent())

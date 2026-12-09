@@ -11,7 +11,7 @@
     <string name="note_list_load_failed">清單重新整理失敗，已儲存內容不受影響，請重試。</string>
     <string-array name="note_sort_modes">
         <item>修改時間：從新到舊</item>
-        <item>建立時間：從新到舊</item>
+        <item>修改時間：從舊到新</item>
         <item>標題：升冪</item>
         <item>標題：降冪</item>
     </string-array>

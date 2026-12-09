@@ -1,44 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="12dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical">
-        <Button android:id="@+id/recycle_back" android:layout_width="wrap_content"
-            android:layout_height="48dp" android:text="@string/recycle_back" />
-        <TextView android:id="@+id/recycle_heading" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content" android:padding="8dp"
-            android:text="@string/recycle_title" android:textSize="22sp" android:textColor="#302A23" />
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:parentTag="android.widget.FrameLayout">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/bg_trash_page" android:scaleType="centerCrop"
+        android:contentDescription="@null" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="72dp"
+            android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="16dp">
+            <ImageButton android:id="@+id/recycle_back" android:layout_width="48dp"
+                android:layout_height="48dp" android:padding="14dp"
+                android:background="@drawable/bg_trash_cancel" android:src="@drawable/ic_trash_back"
+                android:scaleType="fitCenter" android:contentDescription="@string/recycle_back" />
+            <TextView android:id="@+id/recycle_heading" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="14dp"
+                android:text="@string/recycle_title" android:textSize="23sp"
+                android:textStyle="bold" android:textColor="#513F31" />
+        </LinearLayout>
+        <TextView android:id="@+id/recycle_load_error" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:minHeight="48dp" android:padding="16dp"
+            android:text="@string/recycle_retry" android:textColor="@color/recycle_destructive"
+            android:textSize="14sp" android:visibility="gone" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1">
+            <ListView android:id="@+id/recycle_list" android:layout_width="match_parent"
+                android:layout_height="match_parent" android:paddingStart="16dp" android:paddingEnd="16dp"
+                android:paddingTop="8dp" android:paddingBottom="24dp" android:clipToPadding="false"
+                android:divider="@android:color/transparent" android:dividerHeight="12dp"
+                android:listSelector="@android:color/transparent"
+                android:cacheColorHint="@null" />
+            <!-- Framework TextView on minSdk 23 reads android:drawableTop; AppCompat attributes do not apply. -->
+            <TextView android:id="@+id/recycle_empty" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center"
+                tools:ignore="UseCompatTextViewDrawableXml"
+                android:padding="24dp" android:visibility="gone" android:drawableTop="@drawable/trash_empty_badge"
+                android:drawablePadding="16dp" android:text="@string/recycle_empty"
+                android:textSize="18sp" android:textStyle="bold" android:textColor="#513F31" />
+            <ProgressBar android:id="@+id/recycle_progress" android:layout_width="40dp"
+                android:layout_height="40dp" android:layout_gravity="center" android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
-    <TextView android:id="@+id/recycle_status" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:padding="8dp" android:textSize="14sp"
-        android:textColor="#625B51" android:visibility="gone" />
-    <LinearLayout android:id="@+id/recycle_top_actions" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:visibility="gone">
-        <Button style="?android:attr/buttonBarButtonStyle" android:id="@+id/recycle_select_all" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="@string/recycle_select_all" />
-        <Button style="?android:attr/buttonBarButtonStyle" android:id="@+id/recycle_clear" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="@string/recycle_clear" android:textColor="@color/recycle_destructive" />
-    </LinearLayout>
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1">
-        <ListView android:id="@+id/recycle_list" android:layout_width="match_parent"
-            android:layout_height="match_parent" android:dividerHeight="1dp" />
-        <TextView android:id="@+id/recycle_empty" android:layout_width="match_parent"
-            android:layout_height="match_parent" android:gravity="center"
-            android:text="@string/recycle_empty" android:textSize="18sp" />
-        <ProgressBar android:id="@+id/recycle_progress" android:layout_width="48dp"
-            android:layout_height="48dp" android:layout_gravity="center" android:visibility="gone" />
-    </FrameLayout>
-    <LinearLayout android:id="@+id/recycle_bottom_actions" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:visibility="gone">
-        <Button style="?android:attr/buttonBarButtonStyle" android:id="@+id/recycle_restore" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="@string/recycle_restore" />
-        <Button style="?android:attr/buttonBarButtonStyle" android:id="@+id/recycle_delete" android:layout_width="0dp"
-            android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="@string/recycle_delete" android:textColor="@color/recycle_destructive" />
-    </LinearLayout>
-</LinearLayout>
+</merge>

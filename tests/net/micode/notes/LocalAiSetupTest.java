@@ -1,7 +1,5 @@
 package net.micode.notes;
 
-import android.app.AlertDialog;
-import android.app.Instrumentation;
 import android.app.LocaleManager;
 import android.appwidget.AppWidgetManager;
 import android.content.ContentUris;
@@ -21,11 +19,8 @@ import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.provider.MediaStore;
 import android.test.InstrumentationTestCase;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.Spinner;
 
-import net.micode.notes.ai.AiRequest;
+import net.micode.notes.ai.AiClient;
 import net.micode.notes.ai.AiSettings;
 import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.NoteColumns;
@@ -33,10 +28,7 @@ import net.micode.notes.data.Notes.TextNote;
 import net.micode.notes.model.NoteTags;
 import net.micode.notes.model.RecycleBin;
 import net.micode.notes.model.WorkingNote;
-import net.micode.notes.ocr.OcrController;
-import net.micode.notes.ui.AiPreviewActivity;
-import net.micode.notes.ui.NoteEditActivity;
-import net.micode.notes.ui.OcrImportActivity;
+import net.micode.notes.ui.AgentUi;
 
 import org.json.JSONObject;
 
@@ -45,8 +37,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 
 /** EXPLICIT local setup/live smoke only. Not part of ordinary isolated regression suites. */
 public class LocalAiSetupTest extends InstrumentationTestCase {
@@ -64,29 +54,7 @@ public class LocalAiSetupTest extends InstrumentationTestCase {
         if (!explicitMode("notes_local_setup")) {
             return;
         }
-        File incoming = new File(context.getFilesDir(), "ai-local-setup.json");
-        assertTrue("Run scripts/local_ai_device.py first", incoming.isFile());
-        JSONObject config;
-        try (FileInputStream input = new FileInputStream(incoming);
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[1024];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                assertTrue(bytes.size() + count <= 8192);
-                bytes.write(buffer, 0, count);
-            }
-            config = new JSONObject(bytes.toString("UTF-8"));
-        }
-        assertEquals("https://127.0.0.1:8765", config.getString("endpoint"));
-        String previousModel = AiSettings.model(context);
-        try {
-            AiSettings.save(context, config.getString("endpoint"), config.getString("token"), true);
-            if (!previousModel.isEmpty()) {
-                AiSettings.selectModel(context, previousModel);
-            }
-        } finally {
-            assertTrue(incoming.delete());
-        }
+        configureLocalAi(false);
         PreferenceManager.getDefaultSharedPreferences(context)
                 .edit()
                 .putBoolean("net.micode.notes.introduction", true)
@@ -103,11 +71,52 @@ public class LocalAiSetupTest extends InstrumentationTestCase {
                 false);
         seed("测试3｜已有勾选清单", "√ 已完成环境准备\n□ 核对演示文稿\n□ 检查接口\n", NoteTags.TODO, true);
         StringBuilder longInput = new StringBuilder();
-        for (int i = 0; i < AiRequest.MAX_INPUT + 1; i++) {
+        for (int i = 0; i < 12000 + 1; i++) {
             longInput.append('测');
         }
         seed("测试4｜超长输入保护", longInput.toString(), NoteTags.REFERENCE, false);
         seedOcrImage();
+    }
+
+    public void testConfigureLocalAiOnly() throws Exception {
+        if (explicitMode("notes_local_setup")) {
+            configureLocalAi(true);
+        }
+    }
+
+    private void configureLocalAi(boolean verifyGateway) throws Exception {
+        File incoming = new File(context.getFilesDir(), "ai-local-setup.json");
+        assertTrue("Run scripts/local_ai_device.py first", incoming.isFile());
+        try {
+            JSONObject config;
+            try (FileInputStream input = new FileInputStream(incoming);
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    assertTrue(bytes.size() + count <= 8192);
+                    bytes.write(buffer, 0, count);
+                }
+                config = new JSONObject(bytes.toString("UTF-8"));
+            }
+            String endpoint = config.getString("endpoint");
+            String token = config.getString("token");
+            assertEquals("https://127.0.0.1:8765", endpoint);
+            if (verifyGateway) {
+                assertTrue("The gateway did not return a usable text model",
+                        new AiClient().listModels(endpoint, token).indexOf("") >= 0);
+            }
+            String previousModel = AiSettings.model(context);
+            AiSettings.save(context, endpoint, token, true);
+            if (!previousModel.isEmpty()) {
+                AiSettings.selectModel(context, previousModel);
+            }
+            assertTrue(AiSettings.enabled(context));
+            assertTrue("The encrypted gateway credential could not be read",
+                    token.equals(AiSettings.token(context)));
+        } finally {
+            assertTrue(incoming.delete());
+        }
     }
 
     private long find(String title) {
@@ -125,6 +134,42 @@ public class LocalAiSetupTest extends InstrumentationTestCase {
                                 new String[] {String.valueOf(Notes.TYPE_NOTE), title},
                                 null)) {
             return cursor != null && cursor.moveToFirst() ? cursor.getLong(0) : 0;
+        }
+    }
+
+    public void testLiveChatMindMapPreviewDoesNotWrite() throws Exception {
+        if (!explicitMode("notes_live_ai")) return;
+        WorkingNote source = WorkingNote.createEmptyNote(context, 0,
+                AppWidgetManager.INVALID_APPWIDGET_ID, Notes.TYPE_WIDGET_INVALIDE, 0);
+        source.setTitle("导图预览合成测试");
+        source.setWorkingText("决策树包含预测和训练。预测从根节点开始，按特征分支，到叶节点得到结果。训练先选择特征，再划分样本，直到满足停止条件。");
+        assertTrue(source.saveNote());
+        long id = source.getNoteId();
+        net.micode.notes.ui.NotesListActivity home = null;
+        try {
+            net.micode.notes.ai.AgentSession session = net.micode.notes.ai.AgentSession.get(context);
+            onMain(session::clear);
+            onMain(() -> assertTrue(session.send("请为当前便签生成一张图形思维导图。",
+                    "{\"id\":" + id + "}")));
+            waitFor(() -> !session.running, 120000);
+            boolean found = false;
+            for (net.micode.notes.ai.AgentSession.Line line : session.lines()) {
+                if (line.mapPreview != null) found = true;
+            }
+            assertTrue("No graphical preview returned", found);
+            assertEquals("", WorkingNote.load(context, id).getMindMap());
+            home = (net.micode.notes.ui.NotesListActivity) getInstrumentation().startActivitySync(
+                    new Intent(context, net.micode.notes.ui.NotesListActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            final android.app.Activity host = home;
+            onMain(() -> AgentUi.toggle(host));
+            capture("live-chat-map-preview.png");
+        } finally {
+            if (home != null) {
+                final android.app.Activity host = home;
+                onMain(host::finish);
+            }
+            context.getContentResolver().delete(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, id), null, null);
         }
     }
 
@@ -189,269 +234,6 @@ public class LocalAiSetupTest extends InstrumentationTestCase {
     }
 
     /** Explicit real tool loop: floating chat -> search/read -> saved checklist -> undo. */
-    public void testLiveFloatingAgentCreatesAndUndoesChecklist() throws Exception {
-        if (!explicitMode("notes_live_ai")) {
-            return;
-        }
-        assertTrue("Configure the local HTTPS gateway first", AiSettings.enabled(context));
-        net.micode.notes.ai.AgentSession session = net.micode.notes.ai.AgentSession.get(context);
-        long source = find(TITLE);
-        assertTrue(source > 0);
-        String before = WorkingNote.load(context, source).getContent();
-        net.micode.notes.ui.NotesListActivity home =
-                (net.micode.notes.ui.NotesListActivity)
-                        getInstrumentation()
-                                .startActivitySync(
-                                        new Intent(
-                                                        context,
-                                                        net.micode.notes.ui.NotesListActivity.class)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        try {
-            onMain(
-                    () ->
-                            home.getWindow()
-                                    .getDecorView()
-                                    .findViewById(R.id.agent_avatar)
-                                    .performClick());
-            waitFor(() -> !session.modelsLoading && session.models != null, 15000);
-            onMain(
-                    () -> {
-                        net.micode.notes.ui.AgentUi.Host host =
-                                (net.micode.notes.ui.AgentUi.Host)
-                                        home.getFragmentManager()
-                                                .findFragmentByTag("notes_agent_host");
-                        android.app.Dialog panel = (android.app.Dialog) get(host, "dialog");
-                        ((EditText) panel.findViewById(R.id.agent_input))
-                                .setText("把《" + TITLE + "》提取成待办清单，保存为一张新便签，保留原文。不要只回复建议，请执行保存。");
-                        panel.findViewById(R.id.agent_send).performClick();
-                        assertTrue(session.running);
-                    });
-            waitFor(() -> !session.running, 120000);
-            long created = session.lastResultId;
-            StringBuilder conversation = new StringBuilder();
-            for (net.micode.notes.ai.AgentSession.Line line : session.lines()) {
-                conversation.append(line.text).append('\n');
-            }
-            assertTrue(conversation.toString(), created > 0 && created != source);
-            WorkingNote result = WorkingNote.load(context, created);
-            assertNotNull(result);
-            assertEquals(TextNote.MODE_CHECK_LIST, result.getCheckListMode());
-            assertTrue(
-                    result.getContent(),
-                    result.getContent().contains("小王") && result.getContent().contains("小李"));
-            assertEquals(before, WorkingNote.load(context, source).getContent());
-            capture("agent-live-checklist.png");
-            onMain(session::undo);
-            waitFor(() -> !session.running, 5000);
-            assertEquals(0, session.lastResultId);
-            assertFalse(
-                    net.micode.notes.tool.DataUtils.visibleInNoteDatabase(
-                            context.getContentResolver(), created, Notes.TYPE_NOTE));
-            assertEquals(before, WorkingNote.load(context, source).getContent());
-        } finally {
-            onMain(home::finish);
-        }
-    }
-
-    /** Explicitly invokes a real model once, then restores the seeded note via editor undo. */
-    public void testLiveAiPreviewAppendAndUndo() throws Exception {
-        if (!explicitMode("notes_live_ai")) {
-            return;
-        }
-        assertTrue("Configure the local HTTPS gateway first", AiSettings.enabled(context));
-        long id = find(TITLE);
-        assertTrue(id > 0);
-        WorkingNote original = WorkingNote.load(context, id);
-        String originalTitle = original.getTitle(), originalBody = original.getContent();
-        NoteEditActivity editor =
-                (NoteEditActivity)
-                        getInstrumentation()
-                                .startActivitySync(
-                                        new Intent(context, NoteEditActivity.class)
-                                                .setAction(Intent.ACTION_VIEW)
-                                                .putExtra(Intent.EXTRA_UID, id)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        AiPreviewActivity[] preview = new AiPreviewActivity[1];
-        Instrumentation.ActivityMonitor monitor =
-                getInstrumentation().addMonitor(AiPreviewActivity.class.getName(), null, false);
-        try {
-            onMain(() -> invoke(editor, "openAiAssistant"));
-            preview[0] =
-                    (AiPreviewActivity)
-                            getInstrumentation().waitForMonitorWithTimeout(monitor, 10000);
-            assertNotNull(preview[0]);
-            waitFor(() -> ((Spinner) preview[0].findViewById(R.id.ai_model)).getCount() > 0, 15000);
-            onMain(
-                    () -> {
-                        ((Spinner) preview[0].findViewById(R.id.ai_operation)).setSelection(3);
-                        preview[0].findViewById(R.id.ai_generate).performClick();
-                    });
-            onMain(
-                    () -> {
-                        AlertDialog dialog = (AlertDialog) get(preview[0], "dialog");
-                        assertNotNull(dialog);
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-                    });
-            waitFor(
-                    () ->
-                            ((LinearLayout) preview[0].findViewById(R.id.ai_tasks)).getChildCount()
-                                    >= 6,
-                    35000);
-            assertEquals(originalBody, WorkingNote.load(context, id).getContent());
-            capture("ai-live-preview.png");
-            onMain(() -> preview[0].findViewById(R.id.ai_append).performClick());
-            waitFor(
-                    () ->
-                            !((EditText) editor.findViewById(R.id.note_edit_view))
-                                            .getText()
-                                            .toString()
-                                            .equals(originalBody)
-                                    || ((WorkingNote) get(editor, "mWorkingNote"))
-                                                    .getCheckListMode()
-                                            == TextNote.MODE_CHECK_LIST,
-                    5000);
-            onMain(
-                    () -> {
-                        WorkingNote working = (WorkingNote) get(editor, "mWorkingNote");
-                        assertTrue(working.getContent().startsWith(originalBody));
-                        assertTrue(working.getContent().contains("□"));
-                    });
-            onMain(() -> invoke(editor, "undoAiChange"));
-            onMain(
-                    () -> {
-                        WorkingNote working = (WorkingNote) get(editor, "mWorkingNote");
-                        assertEquals(originalBody, working.getContent());
-                        assertEquals(originalTitle, working.getTitle());
-                        invoke(editor, "saveCheckpointOrShowError");
-                    });
-        } finally {
-            getInstrumentation().removeMonitor(monitor);
-            onMain(
-                    () -> {
-                        if (preview[0] != null && !preview[0].isFinishing()) {
-                            preview[0].onBackPressed();
-                        }
-                        editor.finish();
-                    });
-        }
-    }
-
-    /** Explicit second live call: local Chinese OCR -> AI course notes -> disposable new draft. */
-    public void testLiveOcrToAiDraft() throws Exception {
-        if (!explicitMode("notes_live_ai")) {
-            return;
-        }
-        assertTrue(AiSettings.enabled(context));
-        Uri image;
-        try (Cursor cursor =
-                context.getContentResolver()
-                        .query(
-                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                                new String[] {MediaStore.Images.Media._ID},
-                                MediaStore.Images.Media.DISPLAY_NAME + "=?",
-                                new String[] {"AI便签课堂测试.png"},
-                                null)) {
-            assertNotNull(cursor);
-            assertTrue(cursor.moveToFirst());
-            image =
-                    ContentUris.withAppendedId(
-                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cursor.getLong(0));
-        }
-        OcrImportActivity ocr =
-                (OcrImportActivity)
-                        getInstrumentation()
-                                .startActivitySync(
-                                        new Intent(context, OcrImportActivity.class)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        OcrController recognizer = (OcrController) get(ocr, "mController");
-        AiPreviewActivity[] preview = new AiPreviewActivity[1];
-        NoteEditActivity[] draft = new NoteEditActivity[1];
-        Instrumentation.ActivityMonitor previewMonitor =
-                getInstrumentation().addMonitor(AiPreviewActivity.class.getName(), null, false);
-        Instrumentation.ActivityMonitor editorMonitor =
-                getInstrumentation().addMonitor(NoteEditActivity.class.getName(), null, false);
-        try {
-            onMain(() -> recognizer.load(image));
-            waitFor(() -> !recognizer.isBusy() && recognizer.getImage() != null, 15000);
-            onMain(recognizer::recognize);
-            waitFor(() -> !recognizer.isBusy() && recognizer.getResult() != null, 20000);
-            onMain(
-                    () -> {
-                        String text =
-                                ((EditText) ocr.findViewById(R.id.ocr_text)).getText().toString();
-                        assertTrue(text.contains("栈"));
-                        assertTrue(text.contains("队列"));
-                        invoke(ocr, "openAiPreviewLegacy");
-                    });
-            preview[0] =
-                    (AiPreviewActivity)
-                            getInstrumentation().waitForMonitorWithTimeout(previewMonitor, 10000);
-            assertNotNull(preview[0]);
-            waitFor(() -> ((Spinner) preview[0].findViewById(R.id.ai_model)).getCount() > 0, 15000);
-            onMain(
-                    () -> {
-                        ((Spinner) preview[0].findViewById(R.id.ai_operation)).setSelection(2);
-                        ((Spinner) preview[0].findViewById(R.id.ai_format)).setSelection(1);
-                        preview[0].findViewById(R.id.ai_generate).performClick();
-                    });
-            onMain(
-                    () ->
-                            ((AlertDialog) get(preview[0], "dialog"))
-                                    .getButton(AlertDialog.BUTTON_POSITIVE)
-                                    .performClick());
-            waitFor(
-                    () ->
-                            !((EditText) preview[0].findViewById(R.id.ai_result_body))
-                                    .getText()
-                                    .toString()
-                                    .trim()
-                                    .isEmpty(),
-                    35000);
-            onMain(
-                    () -> {
-                        String body =
-                                ((EditText) preview[0].findViewById(R.id.ai_result_body))
-                                        .getText()
-                                        .toString();
-                        assertTrue(body.contains("栈"));
-                        assertTrue(body.contains("队列"));
-                        android.widget.ScrollView scroll =
-                                (android.widget.ScrollView)
-                                        ((android.view.ViewGroup)
-                                                        preview[0].findViewById(
-                                                                android.R.id.content))
-                                                .getChildAt(0);
-                        scroll.fullScroll(android.view.View.FOCUS_DOWN);
-                    });
-            capture("ai-live-ocr-preview.png");
-            onMain(() -> preview[0].findViewById(R.id.ai_new_note).performClick());
-            draft[0] =
-                    (NoteEditActivity)
-                            getInstrumentation().waitForMonitorWithTimeout(editorMonitor, 10000);
-            assertNotNull(draft[0]);
-            onMain(
-                    () -> {
-                        WorkingNote working = (WorkingNote) get(draft[0], "mWorkingNote");
-                        assertTrue(working.getContent().contains("栈"));
-                        assertTrue(working.getContent().contains("队列"));
-                        invoke(draft[0], "discardAndExit");
-                    });
-        } finally {
-            getInstrumentation().removeMonitor(previewMonitor);
-            getInstrumentation().removeMonitor(editorMonitor);
-            onMain(
-                    () -> {
-                        if (draft[0] != null && !draft[0].isFinishing()) {
-                            invoke(draft[0], "discardAndExit");
-                        }
-                        if (preview[0] != null && !preview[0].isFinishing()) {
-                            preview[0].onBackPressed();
-                        }
-                        ocr.finish();
-                    });
-        }
-    }
-
     private boolean explicitMode(String flag) {
         Bundle arguments =
                 ((android.test.InstrumentationTestRunner) getInstrumentation()).getArguments();
@@ -469,326 +251,6 @@ public class LocalAiSetupTest extends InstrumentationTestCase {
     }
 
     /** Explicit paid workflow: two real choice steps -> editable map -> source-safe backtrack. */
-    public void testLiveGuidedMindMapAndBacktrack() throws Exception {
-        if (!explicitMode("notes_live_ai")) {
-            return;
-        }
-        assertTrue(AiSettings.enabled(context));
-        net.micode.notes.ai.AgentSession session = net.micode.notes.ai.AgentSession.get(context);
-        long source = find("测试2｜课程知识摘录");
-        assertTrue(source > 0);
-        String original = WorkingNote.load(context, source).getContent();
-        net.micode.notes.ui.NotesListActivity home =
-                (net.micode.notes.ui.NotesListActivity)
-                        getInstrumentation()
-                                .startActivitySync(
-                                        new Intent(
-                                                        context,
-                                                        net.micode.notes.ui.NotesListActivity.class)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        NoteEditActivity[] resultEditor = new NoteEditActivity[1];
-        Instrumentation.ActivityMonitor monitor =
-                getInstrumentation().addMonitor(NoteEditActivity.class.getName(), null, false);
-        try {
-            onMain(
-                    () ->
-                            home.getWindow()
-                                    .getDecorView()
-                                    .findViewById(R.id.agent_avatar)
-                                    .performClick());
-            waitFor(() -> !session.modelsLoading && session.models != null, 15000);
-            onMain(
-                    () ->
-                            assertTrue(
-                                    session.send(
-                                            "请先用ask_user让我一步一步选择：第一步单选输出格式（思维导图或文字提纲）；第二步多选保留哪些知识点（栈、队列、二叉树）。等我完成这两步，再读取《测试2｜课程知识摘录》，按照选择的内容生成结果，保存成一张新便签，保留原文。现在只问第一步。")));
-            waitFor(() -> !session.running, 60000);
-            assertNotNull(session.question());
-            assertFalse(session.question().multiple);
-            chooseLive(session, "思维");
-            waitFor(() -> !session.running, 60000);
-            assertNotNull(session.question());
-            assertTrue(session.question().multiple);
-            capture("agent-v2-choices.png");
-            onMain(session::back);
-            waitFor(() -> !session.running, 5000);
-            assertFalse(session.question().multiple);
-            chooseLive(session, "思维");
-            waitFor(() -> !session.running, 60000);
-            assertTrue(session.question().multiple);
-            chooseLive(session, "栈", "队列");
-            waitFor(() -> !session.running, 120000);
-            long created = session.lastResultId;
-            assertTrue(liveTranscript(session), created > 0 && created != source);
-            WorkingNote output = WorkingNote.load(context, created);
-            assertFalse(output.getMindMap().isEmpty());
-            net.micode.notes.model.MindMap.parse(output.getMindMap());
-            assertTrue(
-                    output.getContent(),
-                    output.getContent().contains("栈") && output.getContent().contains("队列"));
-            assertFalse(output.getContent(), output.getContent().contains("二叉"));
-            assertEquals(original, WorkingNote.load(context, source).getContent());
-            onMain(
-                    () -> {
-                        net.micode.notes.ui.AgentUi.Host host =
-                                (net.micode.notes.ui.AgentUi.Host)
-                                        home.getFragmentManager()
-                                                .findFragmentByTag("notes_agent_host");
-                        android.app.Dialog panel = (android.app.Dialog) get(host, "dialog");
-                        android.view.View root = panel.getWindow().getDecorView();
-                        findButton(root, "结果").performClick();
-                    });
-            resultEditor[0] =
-                    (NoteEditActivity)
-                            getInstrumentation().waitForMonitorWithTimeout(monitor, 10000);
-            assertNotNull(resultEditor[0]);
-            onMain(
-                    () ->
-                            assertEquals(
-                                    android.view.View.VISIBLE,
-                                    resultEditor[0]
-                                            .findViewById(R.id.mind_map_section)
-                                            .getVisibility()));
-            capture("agent-v2-note-map.png");
-            onMain(() -> resultEditor[0].finish());
-            waitFor(() -> resultEditor[0].isDestroyed(), 5000);
-            onMain(
-                    () -> {
-                        net.micode.notes.ui.AgentUi.toggle(home);
-                        session.back();
-                    });
-            waitFor(() -> !session.running, 5000);
-            assertNotNull(liveTranscript(session), session.question());
-            assertTrue(session.question().multiple);
-            assertFalse(
-                    net.micode.notes.tool.DataUtils.visibleInNoteDatabase(
-                            context.getContentResolver(), created, Notes.TYPE_NOTE));
-            assertEquals(original, WorkingNote.load(context, source).getContent());
-        } finally {
-            getInstrumentation().removeMonitor(monitor);
-            onMain(
-                    () -> {
-                        if (resultEditor[0] != null) {
-                            resultEditor[0].finish();
-                        }
-                        home.finish();
-                    });
-        }
-    }
-
-    /** Explicit paid smoke: real native composer -> existing note map -> same-page undo. */
-    public void testLiveInPlaceMindMapAndUndo() throws Exception {
-        if (!explicitMode("notes_live_ai")) return;
-        assertTrue(AiSettings.enabled(context));
-        WorkingNote source = WorkingNote.createEmptyNote(context,0,AppWidgetManager.INVALID_APPWIDGET_ID,Notes.TYPE_WIDGET_INVALIDE,0);
-        source.setTitle("交互验证｜原便签内导图");
-        String original="栈是后进先出，队列是先进先出。\n二叉树每个节点最多有两个子节点。";
-        source.setWorkingText(original); assertTrue(source.saveNote());
-        long id=source.getNoteId();
-        NoteEditActivity page=(NoteEditActivity)getInstrumentation().startActivitySync(
-                new Intent(context,NoteEditActivity.class).setAction(Intent.ACTION_VIEW)
-                        .putExtra(Intent.EXTRA_UID,id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        net.micode.notes.ai.AgentSession session=net.micode.notes.ai.AgentSession.get(context);
-        try {
-            onMain(() -> { session.clear(); net.micode.notes.ui.AgentUi.toggle(page); });
-            waitFor(() -> !session.modelsLoading && session.models!=null,15000);
-            onMain(() -> {
-                Object host=page.getFragmentManager().findFragmentByTag("notes_agent_host");
-                android.app.Dialog panel=(android.app.Dialog)get(host,"dialog");
-                ((EditText)panel.findViewById(R.id.agent_input)).setText("请直接为当前便签生成可编辑的思维导图，保留原文，不要另存，不用再询问。最多6个节点。");
-                panel.findViewById(R.id.agent_send).performClick();
-            });
-            waitFor(() -> !session.running,60000);
-            assertEquals(liveTranscript(session),id,session.lastResultId);
-            WorkingNote result=WorkingNote.load(context,id);
-            assertEquals(original,result.getContent()); assertFalse(result.getMindMap().isEmpty());
-            assertEquals("交互验证｜原便签内导图",result.getTitle());
-            onMain(() -> {
-                assertEquals(android.view.View.VISIBLE,page.findViewById(R.id.mind_map_section).getVisibility());
-                Object host=page.getFragmentManager().findFragmentByTag("notes_agent_host");
-                ((android.app.Dialog)get(host,"dialog")).dismiss();
-            });
-            capture("agent-inline-note-map.png");
-            onMain(session::undo); waitFor(() -> !session.running,5000);
-            assertEquals("",WorkingNote.load(context,id).getMindMap());
-            assertEquals(original,WorkingNote.load(context,id).getContent());
-            onMain(() -> assertEquals(android.view.View.GONE,page.findViewById(R.id.mind_map_section).getVisibility()));
-        } finally {
-            onMain(page::finish);
-            context.getContentResolver().delete(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI,id),null,null);
-        }
-    }
-
-
-    /** Explicit paid regression for the home-screen single-source path. */
-    public void testLiveHomeInPlaceMindMapAndUndo() throws Exception {
-        if(!explicitMode("notes_live_ai"))return;
-        WorkingNote source=WorkingNote.createEmptyNote(context,0,AppWidgetManager.INVALID_APPWIDGET_ID,Notes.TYPE_WIDGET_INVALIDE,0);
-        source.setTitle("交互验证｜首页原地导图");String original="栈是后进先出，队列是先进先出。二叉树每个节点最多有两个子节点。";
-        source.setWorkingText(original);assertTrue(source.saveNote());long id=source.getNoteId();
-        net.micode.notes.ui.NotesListActivity home=(net.micode.notes.ui.NotesListActivity)getInstrumentation().startActivitySync(new Intent(context,net.micode.notes.ui.NotesListActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        net.micode.notes.ai.AgentSession session=net.micode.notes.ai.AgentSession.get(context);
-        try{
-            onMain(()->{session.clear();net.micode.notes.ui.AgentUi.toggle(home);});
-            waitFor(()->!session.modelsLoading&&session.models!=null,15000);
-            onMain(()->{
-                Object host=home.getFragmentManager().findFragmentByTag("notes_agent_host");android.app.Dialog panel=(android.app.Dialog)get(host,"dialog");
-                ((EditText)panel.findViewById(R.id.agent_input)).setText("把《交互验证｜首页原地导图》生成思维导图，最多6个节点，直接执行。");
-                panel.findViewById(R.id.agent_send).performClick();
-            });
-            waitFor(()->!session.running,60000);
-            assertEquals(liveTranscript(session),id,session.lastResultId);
-            assertEquals(original,WorkingNote.load(context,id).getContent());
-            assertFalse(WorkingNote.load(context,id).getMindMap().isEmpty());
-            capture("agent-direct-home-receipt.png");
-            onMain(session::undo);waitFor(()->!session.running,5000);
-            assertEquals("",WorkingNote.load(context,id).getMindMap());assertEquals(original,WorkingNote.load(context,id).getContent());
-        }finally{
-            onMain(home::finish);
-            context.getContentResolver().delete(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI,id),null,null);
-        }
-    }
-
-
-    public void testLiveManagerReferenceDeleteAndUndo() throws Exception {
-        if(!explicitMode("notes_live_ai"))return;
-        WorkingNote source=WorkingNote.createEmptyNote(context,0,AppWidgetManager.INVALID_APPWIDGET_ID,Notes.TYPE_WIDGET_INVALIDE,0);
-        source.setTitle("临时验证｜便签管家基本操作");source.setWorkingText("周五提交报告。其他资料保持不变。");assertTrue(source.saveNote());long id=source.getNoteId();
-        net.micode.notes.ui.NotesListActivity home=(net.micode.notes.ui.NotesListActivity)getInstrumentation().startActivitySync(new Intent(context,net.micode.notes.ui.NotesListActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        net.micode.notes.ai.AgentSession session=net.micode.notes.ai.AgentSession.get(context);
-        try{
-            onMain(()->{session.clear();net.micode.notes.ui.AgentUi.toggle(home);});waitFor(()->!session.modelsLoading&&session.models!=null,15000);
-            onMain(()->assertTrue(session.send("把《临时验证｜便签管家基本操作》中的周五改成周六，其他内容保持，先给我参考版。")));
-            waitFor(()->!session.running,60000);assertNotNull(liveTranscript(session),session.proposal());
-            assertTrue(session.proposal().afterText.contains("周六"));assertTrue(WorkingNote.load(context,id).getContent().contains("周五"));
-            capture("agent-manager-reference.png");
-            onMain(()->{Object host=home.getFragmentManager().findFragmentByTag("notes_agent_host");android.app.Dialog panel=(android.app.Dialog)get(host,"dialog");findButton(panel.getWindow().getDecorView(),"采用到原便签").performClick();});
-            waitFor(()->!session.running,60000);assertTrue(liveTranscript(session),WorkingNote.load(context,id).getContent().contains("周六"));
-            onMain(()->assertTrue(session.send("删除《临时验证｜便签管家基本操作》这张便签。")));
-            waitFor(()->!session.running,60000);assertNotNull(liveTranscript(session),session.proposal());
-            assertEquals("delete",session.proposal().kind);
-            onMain(()->{Object host=home.getFragmentManager().findFragmentByTag("notes_agent_host");android.app.Dialog panel=(android.app.Dialog)get(host,"dialog");findButton(panel.getWindow().getDecorView(),"移入回收站").performClick();});
-            waitFor(()->!session.running,60000);assertTrue(RecycleBin.list(context.getContentResolver()).stream().anyMatch(item->item.id==id));
-            onMain(session::undo);waitFor(()->!session.running,5000);assertTrue(WorkingNote.load(context,id).getContent().contains("周六"));
-            onMain(session::undo);waitFor(()->!session.running,5000);assertTrue(WorkingNote.load(context,id).getContent().contains("周五"));
-        }finally{onMain(home::finish);context.getContentResolver().delete(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI,id),null,null);}
-    }
-
-    private String liveTranscript(net.micode.notes.ai.AgentSession session) {
-        StringBuilder out = new StringBuilder();
-        for (net.micode.notes.ai.AgentSession.Line line : session.lines()) {
-            out.append(line.text).append('\n');
-        }
-        return out.toString();
-    }
-
-    private void chooseLive(net.micode.notes.ai.AgentSession session, String... labels) {
-        net.micode.notes.ai.AgentSession.Question question = session.question();
-        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
-        for (String label : labels) {
-            for (net.micode.notes.ai.AgentSession.Option option : question.options) {
-                if (option.label.contains(label)) {
-                    ids.add(option.id);
-                    break;
-                }
-            }
-        }
-        assertEquals(liveTranscript(session), labels.length, ids.size());
-        onMain(() -> assertTrue(session.answer(question.callId, ids, "")));
-    }
-
-    private android.widget.Button findButton(android.view.View view, String text) {
-        if (view instanceof android.widget.Button
-                && text.equals(((android.widget.Button) view).getText().toString())) {
-            return (android.widget.Button) view;
-        }
-        if (view instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group = (android.view.ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                android.widget.Button found = findButton(group.getChildAt(i), text);
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        return null;
-    }
-
-    /** Explicit paid image path: local OCR, user review, agent map creation, and undo. */
-    public void testLiveUnifiedOcrToMindMapAndUndo() throws Exception {
-        if (!explicitMode("notes_live_ai")) {
-            return;
-        }
-        assertTrue(AiSettings.enabled(context));
-        net.micode.notes.ai.AgentSession session = net.micode.notes.ai.AgentSession.get(context);
-        android.net.Uri image;
-        try (Cursor cursor =
-                context.getContentResolver()
-                        .query(
-                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                                new String[] {MediaStore.Images.Media._ID},
-                                MediaStore.Images.Media.DISPLAY_NAME + "=?",
-                                new String[] {"AI便签课堂测试.png"},
-                                null)) {
-            assertNotNull(cursor);
-            assertTrue(cursor.moveToFirst());
-            image =
-                    ContentUris.withAppendedId(
-                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cursor.getLong(0));
-        }
-        net.micode.notes.ui.NotesListActivity home =
-                (net.micode.notes.ui.NotesListActivity)
-                        getInstrumentation()
-                                .startActivitySync(
-                                        new Intent(
-                                                        context,
-                                                        net.micode.notes.ui.NotesListActivity.class)
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        try {
-            onMain(
-                    () ->
-                            home.getWindow()
-                                    .getDecorView()
-                                    .findViewById(R.id.agent_avatar)
-                                    .performClick());
-            waitFor(() -> !session.modelsLoading && session.models != null, 15000);
-            net.micode.notes.ui.AgentUi.Host host =
-                    (net.micode.notes.ui.AgentUi.Host)
-                            home.getFragmentManager().findFragmentByTag("notes_agent_host");
-            net.micode.notes.ocr.OcrController ocr =
-                    (net.micode.notes.ocr.OcrController) get(host, "ocr");
-            onMain(() -> ocr.load(image));
-            waitFor(
-                    () -> !ocr.isBusy() && ocr.getResult() != null && !ocr.getResult().isEmpty(),
-                    25000);
-            assertTrue(ocr.getResult().contains("栈"));
-            android.app.Dialog panel = (android.app.Dialog) get(host, "dialog");
-            onMain(() -> panel.findViewById(R.id.agent_ocr_use).performClick());
-            assertTrue(session.attachedText().contains("队列"));
-            onMain(
-                    () ->
-                            assertTrue(
-                                    session.send(
-                                            "把附加的识别文字整理成可编辑的思维导图，标题为“图片课程导图”，直接保存一张新便签，无需提问。")));
-            waitFor(() -> !session.running, 120000);
-            long created = session.lastResultId;
-            assertTrue(liveTranscript(session), created > 0);
-            WorkingNote output = WorkingNote.load(context, created);
-            assertFalse(output.getMindMap().isEmpty());
-            assertTrue(
-                    output.getContent(),
-                    output.getContent().contains("栈") && output.getContent().contains("队列"));
-            capture("agent-v2-ocr-map.png");
-            onMain(session::undo);
-            waitFor(() -> !session.running, 5000);
-            assertFalse(
-                    net.micode.notes.tool.DataUtils.visibleInNoteDatabase(
-                            context.getContentResolver(), created, Notes.TYPE_NOTE));
-        } finally {
-            onMain(home::finish);
-        }
-    }
-
     private void waitFor(Ready ready, int timeout) {
         long until = SystemClock.uptimeMillis() + timeout;
         boolean[] done = new boolean[1];
@@ -816,26 +278,6 @@ public class LocalAiSetupTest extends InstrumentationTestCase {
         getInstrumentation().waitForIdleSync();
         if (failure[0] != null) {
             throw new AssertionError(failure[0]);
-        }
-    }
-
-    private Object get(Object owner, String name) {
-        try {
-            Field field = owner.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            return field.get(owner);
-        } catch (Exception error) {
-            throw new AssertionError(error);
-        }
-    }
-
-    private void invoke(Object owner, String name) {
-        try {
-            Method method = owner.getClass().getDeclaredMethod(name);
-            method.setAccessible(true);
-            method.invoke(owner);
-        } catch (Exception error) {
-            throw new AssertionError(error);
         }
     }
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_select_write_target">选择要写入的便签</string>
+    <string name="agent_insert_map_target">插入“%1$s”</string>
+    <string name="agent_target_not_found">未找到标题为“%1$s”的有效便签，本次未写入。</string>
+    <string name="agent_target_empty">没有可写入的已有便签，本次未写入。</string>
+    <string name="agent_target_untitled">无标题便签</string>
+    <string name="agent_target_home">首页</string>
+    <string name="agent_target_description">文件夹：%1$s · %2$s\n%3$s</string>
+    <string name="agent_target_previous">上一页</string>
+    <string name="agent_target_next">下一页</string>
+    <string name="agent_confirm_new_note">创建一张新的便签？</string>
+    <string name="agent_confirm_existing_note">将生成内容保存到“%1$s”？</string>
+    <string name="agent_confirm_new_action">新建便签</string>
+    <string name="agent_confirm_append_action">追加到便签</string>
+    <string name="agent_confirm_replace_action">覆盖正文</string>
+    <string name="agent_save_failed_source">来源内容尚未完整读取，本次未写入。</string>
+    <string name="agent_save_failed_target">选定的便签已变化或不可用，本次未写入。</string>
+    <string name="agent_save_failed_format">生成的便签格式不符合要求，本次未写入。</string>
+    <string name="agent_save_failed_generic">本次便签操作失败，请重试。</string>
+</resources>

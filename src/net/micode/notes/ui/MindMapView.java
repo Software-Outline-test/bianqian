@@ -60,6 +60,7 @@ public class MindMapView extends android.widget.FrameLayout {
     private String selected;
     private float zoom = 1, offsetX, offsetY, lastX, lastY, downX, downY, mapWidth, mapHeight;
     private boolean moved, needsFit;
+    private boolean readOnly;
 
     public MindMapView(Context context) {
         this(context, null);
@@ -162,19 +163,7 @@ public class MindMapView extends android.widget.FrameLayout {
                         new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                             @Override
                             public boolean onScale(ScaleGestureDetector detector) {
-                                float old = zoom;
-                                zoom =
-                                        Math.max(
-                                                .05f,
-                                                Math.min(2.5f, zoom * detector.getScaleFactor()));
-                                float ratio = zoom / old;
-                                offsetX =
-                                        detector.getFocusX()
-                                                - (detector.getFocusX() - offsetX) * ratio;
-                                offsetY =
-                                        detector.getFocusY()
-                                                - (detector.getFocusY() - offsetY) * ratio;
-                                invalidate();
+                                zoomAt(detector.getScaleFactor(), detector.getFocusX(), detector.getFocusY());
                                 return true;
                             }
                         });
@@ -228,6 +217,7 @@ public class MindMapView extends android.widget.FrameLayout {
     }
 
     public void editNode(String id) {
+        if (readOnly) return;
         if (!flushEditor() || map == null) return;
         Box box = boxes.get(id);
         if (box == null) return;
@@ -326,6 +316,11 @@ public class MindMapView extends android.widget.FrameLayout {
         setMap(value, true);
     }
 
+    public void setReadOnly(boolean value) {
+        finishEditing();
+        readOnly = value;
+    }
+
     public void setMap(MindMap value, boolean fit) {
         map = value.copy();
         boxes.clear();
@@ -400,17 +395,35 @@ public class MindMapView extends android.widget.FrameLayout {
             needsFit = true;
             return;
         }
-        zoom =
-                Math.max(
-                        .05f,
-                        Math.min(
-                                1.15f,
-                                Math.min(
-                                        (getWidth() - dp(12)) / mapWidth,
-                                        (getHeight() - dp(12)) / mapHeight)));
+        zoom = fittedZoom();
         offsetX = (getWidth() - mapWidth * zoom) / 2;
         offsetY = (getHeight() - mapHeight * zoom) / 2;
         needsFit = false;
+        positionEditor();
+        invalidate();
+    }
+
+    private float fittedZoom() {
+        return Math.min(1.15f, Math.min(Math.max(1f, getWidth() - dp(12)) / mapWidth,
+                Math.max(1f, getHeight() - dp(12)) / mapHeight));
+    }
+
+    /** Zoom around the viewport center without changing any node data. */
+    public void zoomBy(float factor) {
+        zoomAt(factor, getWidth() / 2f, getHeight() / 2f);
+    }
+
+    private void zoomAt(float factor, float x, float y) {
+        if (map == null || getWidth() <= 0 || getHeight() <= 0 || factor <= 0
+                || Float.isNaN(factor) || Float.isInfinite(factor)) { return; }
+        float old = zoom;
+        // Very large maps must still be able to reach their full-map fit scale.
+        zoom = Math.max(Math.min(.05f, fittedZoom()), Math.min(2.5f, zoom * factor));
+        float ratio = zoom / old;
+        offsetX = x - (x - offsetX) * ratio;
+        offsetY = y - (y - offsetY) * ratio;
+        needsFit = false;
+        positionEditor();
         invalidate();
     }
 

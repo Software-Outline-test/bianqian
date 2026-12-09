@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_select_write_target">選擇要寫入的便簽</string>
+    <string name="agent_insert_map_target">插入「%1$s」</string>
+    <string name="agent_target_not_found">未找到標題為「%1$s」的有效便簽，本次未寫入。</string>
+    <string name="agent_target_empty">沒有可寫入的已有便簽，本次未寫入。</string>
+    <string name="agent_target_untitled">無標題便簽</string>
+    <string name="agent_target_home">首頁</string>
+    <string name="agent_target_description">資料夾：%1$s · %2$s\n%3$s</string>
+    <string name="agent_target_previous">上一頁</string>
+    <string name="agent_target_next">下一頁</string>
+    <string name="agent_confirm_new_note">建立一張新的便簽？</string>
+    <string name="agent_confirm_existing_note">將生成內容儲存到「%1$s」？</string>
+    <string name="agent_confirm_new_action">新建便簽</string>
+    <string name="agent_confirm_append_action">追加到便簽</string>
+    <string name="agent_confirm_replace_action">覆蓋正文</string>
+    <string name="agent_save_failed_source">來源內容尚未完整讀取，本次未寫入。</string>
+    <string name="agent_save_failed_target">選定的便簽已變更或無法使用，本次未寫入。</string>
+    <string name="agent_save_failed_format">產生的便簽格式不符合要求，本次未寫入。</string>
+    <string name="agent_save_failed_generic">本次便簽操作失敗，請重試。</string>
+</resources>

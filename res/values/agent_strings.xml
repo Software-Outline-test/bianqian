@@ -2,33 +2,23 @@
 <resources>
     <string name="agent_avatar_description">Open Xiaojian assistant. Drag to move.</string>
     <string name="agent_title">Xiaojian · Note companion</string>
-    <string name="agent_name">Xiaojian</string>
+    <string name="agent_show_assistant">Show AI assistant</string>
+    <string name="agent_hide_assistant">Hide AI assistant</string>
     <string name="agent_drag">Drag this title to move the window</string>
     <string name="agent_minimize">Hide</string>
-    <string name="agent_hint">Drag title to move · drag bottom corner to resize</string>
-    <string name="agent_refresh">Sync</string>
-    <string name="agent_service">Service</string>
-    <string name="agent_shortcuts">Keys</string>
     <string name="agent_undo">Undo</string>
     <string name="agent_result">Result</string>
-    <string name="agent_input_hint">Find a note, organize it, or extract tasks…</string>
+    <string name="agent_input_hint">Enter a request</string>
     <string name="agent_send">Send</string>
     <string name="agent_stop">Stop</string>
     <string name="agent_resize">Drag to resize the chat window</string>
-    <string name="agent_key_open">Open / hide assistant</string>
-    <string name="agent_key_send">Send command</string>
-    <string name="agent_key_close">Hide window</string>
-    <string name="agent_you">You</string>
-    <string name="agent_receipt">Operation receipt</string>
-    <string name="agent_progress">Progress</string>
-    <string name="agent_welcome">Hello, I am Xiaojian, your note companion. I can organize, summarize, polish, extract tasks, recognize images locally, and create editable mind maps. Use Functions or type a command. Select options to continue, go Back to revise choices, or Undo saved changes. Mind maps update the original note. Tap a node to edit it. Summaries and tasks append; organizing and polishing update text after confirmation. Undo restores changes. Relevant text is sent to your selected model; original images stay on this device.</string>
     <string name="agent_planning">Planning…</string>
     <string name="agent_step">Executing step %1$d of 8…</string>
     <string name="agent_saved">Saved new note “%1$s” #%2$d</string>
     <string name="agent_tagged">Updated tags for note #%1$d</string>
     <string name="agent_tool_error">Operation not completed: %1$s</string>
     <string name="agent_step_limit">Step limit reached. Please narrow the command. Completed operations can be undone.</string>
-    <string name="agent_failed">Request failed. Check Service and model availability, then retry. Completed operations remain saved and can be undone.</string>
+    <string name="agent_failed">Could not complete the request. Check the AI service and try again.</string>
     <string name="agent_stopped">Stopped. Completed operations remain saved; Undo can restore the last command.</string>
     <string name="agent_undo_done">Undid the last command. Originals are preserved.</string>
     <string name="agent_undo_conflict">Cannot undo: close open editors first. Notes changed since execution are protected.</string>
@@ -39,11 +29,19 @@
     <string name="agent_command_limit">Please keep each command within 2,000 characters.</string>
     <string name="agent_close_editor">Close the note editor, then modify the original or tags from home.</string>
     <string name="agent_narrow_scope">Narrow the source to at most 3 notes, each within 3,000 characters.</string>
-    <string name="agent_note_error">The note may have changed, or this operation is unavailable. Search again or narrow the command.</string>
     <item name="agent_avatar" type="id"/><item name="agent_panel" type="id"/>
     <item name="agent_transcript" type="id"/><item name="agent_input" type="id"/>
     <item name="agent_send" type="id"/><item name="agent_stop" type="id"/>
     <item name="agent_resize" type="id"/><item name="menu_ai_agent" type="id"/>
+    <item name="agent_panel_title" type="id" />
     <string name="agent_updating">Updating original note…</string>
-    <string name="agent_destination">Destination: %1$s  ▾</string>
+    <string name="agent_processing">Processing…</string>
+    <string name="agent_not_configured">Enable AI in Settings → AI service settings.</string>
+    <string name="agent_history">Chat history</string>
+    <item name="agent_history" type="id" />
+    <string name="agent_insert_map">Insert into note</string>
+    <item name="agent_insert_map" type="id" />
+    <item name="agent_map_preview" type="id" />
+    <item name="agent_map_large" type="id" />
+    <string name="agent_expand_map">View larger</string>
 </resources>

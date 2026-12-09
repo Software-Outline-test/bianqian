@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_library_scanning">正在讀取便簽（%1$d/%2$d）…</string>
+    <string name="agent_library_merging">正在彙總便簽（%1$d/%2$d）…</string>
+    <plurals name="agent_library_complete">
+        <item quantity="other">已掃描 %1$d 篇已儲存便簽（不含回收站）。</item>
+    </plurals>
+    <string name="agent_library_empty">目前沒有可分析的已儲存便簽。</string>
+    <string name="agent_library_incomplete">本次掃描未完成，尚未得到完整的全庫結果，便簽未被修改。</string>
+    <string name="agent_library_protocol">服務未接受全庫分析請求，請更新並重新啟動本地 AI 閘道。</string>
+    <string name="agent_context_limit">分析內容超過 AI 服務的上下文限制，請檢查服務設定。</string>
+    <string name="agent_request_limit">AI 服務的請求次數已達限制，請稍後重試或檢查請求次數設定。</string>
+    <string name="agent_gateway_busy">AI 服務目前繁忙，請等待其他請求結束後再試。</string>
+    <string name="agent_request_timeout">AI 服務回應逾時，請稍後重試。</string>
+</resources>

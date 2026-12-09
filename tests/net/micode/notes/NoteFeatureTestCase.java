@@ -20,11 +20,8 @@ import android.preference.PreferenceManager;
 import android.test.InstrumentationTestCase;
 import android.test.RenamingDelegatingContext;
 import android.test.mock.MockContentResolver;
-import android.view.InputDevice;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.ListView;
-import android.widget.PopupMenu;
 
 import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.NoteColumns;
@@ -151,22 +148,18 @@ public abstract class NoteFeatureTestCase extends InstrumentationTestCase {
             dialog.getListView().performItemClick(dialog.getListView().getChildAt(mode), mode, mode);
         });
     }
-    protected void mouse(long id, boolean secondary) {
+    protected void tap(long id) {
         onMain(() -> {
             View item = row(id); assertNotNull(item);
-            float x = item.getWidth() / 2f, y = item.getTop() + item.getHeight() / 2f;
-            dispatch(MotionEvent.ACTION_DOWN, secondary ? MotionEvent.BUTTON_SECONDARY : MotionEvent.BUTTON_PRIMARY, x, y, false);
-            dispatch(MotionEvent.ACTION_UP, 0, x, y, false);
+            int position = list().getPositionForView(item);
+            list().performItemClick(item, position, id);
         });
     }
-    protected void dispatch(int action, int buttons, float x, float y, boolean generic) {
-        MotionEvent.PointerProperties p = new MotionEvent.PointerProperties(); p.id = 0; p.toolType = MotionEvent.TOOL_TYPE_MOUSE;
-        MotionEvent.PointerCoords c = new MotionEvent.PointerCoords(); c.x = x; c.y = y; c.pressure = 1; c.size = 1;
-        long now = SystemClock.uptimeMillis();
-        MotionEvent event = MotionEvent.obtain(now, now, action, 1, new MotionEvent.PointerProperties[] {p},
-                new MotionEvent.PointerCoords[] {c}, 0, buttons, 1, 1, 0, 0, InputDevice.SOURCE_MOUSE, 0);
-        try { if (generic) { list().dispatchGenericMotionEvent(event); } else { list().dispatchTouchEvent(event); } }
-        finally { event.recycle(); }
+    protected void longPress(long id) {
+        onMain(() -> {
+            View item = row(id); assertNotNull(item);
+            assertTrue(home.onItemLongClick(list(), item, list().getPositionForView(item), id));
+        });
     }
     protected void waitRows(Long... expectedPrefix) {
         waitFor(() -> {
@@ -202,7 +195,6 @@ public abstract class NoteFeatureTestCase extends InstrumentationTestCase {
     }
     protected ListView list() { return (ListView) home.findViewById(R.id.notes_list); }
     protected NotesListAdapter adapter() { return (NotesListAdapter) get(home, NotesListActivity.class, "mNotesListAdapter"); }
-    protected PopupMenu popup() { return (PopupMenu) get(home, NotesListActivity.class, "mItemPopup"); }
     protected void onMain(Runnable action) {
         Throwable[] error = new Throwable[1];
         getInstrumentation().runOnMainSync(() -> { try { action.run(); } catch (Throwable e) { error[0] = e; } });

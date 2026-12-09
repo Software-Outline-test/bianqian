@@ -58,20 +58,89 @@ public final class AgentTools {
     private boolean originalUpdatesAllowed;
     private long destinationId;
     private String destinationMode = "new";
+    private boolean reviewedTextCreation;
+
+    public static final class MapPreview {
+        public final String title, mapJson, targetTitle;
+        public final long targetId;
+        private final JSONObject arguments;
+        private final Map<Long, Row> sources;
+
+        private MapPreview(String title, String json, long target, JSONObject args, Map<Long, Row> rows) {
+            this.title = title;
+            mapJson = json;
+            targetId = target;
+            Row targetRow = rows.get(target);
+            targetTitle = targetRow == null ? "" : net.micode.notes.tool.NotePreview.title(
+                    targetRow.title, targetRow.body);
+            arguments = args;
+            sources = rows;
+        }
+    }
+
+    public synchronized MapPreview previewMap(JSONObject args) throws Exception {
+        net.micode.notes.model.MindMap map = net.micode.notes.model.MindMap.parse(
+                new JSONObject().put("version", 1).put("nodes", args.getJSONArray("nodes")).toString());
+        String title = args.getString("title").trim();
+        if (title.isEmpty() || title.length() > 120) throw new IllegalArgumentException("Invalid title");
+        JSONObject copy = new JSONObject(args.toString());
+        long target = mapTarget(args);
+        JSONArray ids = copy.optJSONArray("source_ids");
+        if (ids == null) ids = new JSONArray();
+        if (target > 0) {
+            boolean included = false;
+            for (int i = 0; i < ids.length(); i++) included |= ids.getLong(i) == target;
+            if (!included) ids.put(target);
+        }
+        if (ids.length() > 3) throw new IllegalArgumentException("Too many sources");
+        Map<Long, Row> sources = new HashMap<>();
+        for (int i = 0; i < ids.length(); i++) {
+            long id = ids.getLong(i);
+            Row row = reads.get(id);
+            if (row == null || row.body.length() > 3000) {
+                throw new IllegalArgumentException("Read the complete source first");
+            }
+            sources.put(id, row.copy());
+        }
+        copy.put("source_ids", ids);
+        return new MapPreview(title, map.json(), target, copy, sources);
+    }
+
+    public synchronized JSONObject insertMapPreview(MapPreview preview, boolean asNew) {
+        beginCommand(java.util.UUID.randomUUID().toString(), "", "");
+        try {
+            for (Row row : preview.sources.values()) {
+                reads.put(row.id, row.copy());
+                allowed.add(row.id);
+            }
+            setDestination(asNew ? 0 : preview.targetId, asNew ? "new" : "map");
+            return execute("insert_preview", "create_mind_map", preview.arguments);
+        } finally {
+            finishCommand();
+        }
+    }
 
     public synchronized void setDestination(long id, String mode) {
         destinationId = id;
         destinationMode = mode;
     }
 
-    /** Resolve a single existing source even when a command starts on the home screen. */
+    public synchronized void setSource(long id) {
+        if (id > 0) allowed.add(id);
+    }
+
+    public synchronized void allowReviewedTextCreation(boolean allowed) {
+        reviewedTextCreation = allowed && "new".equals(destinationMode);
+    }
+
+    synchronized AgentWriteTarget writeTargets(String title) {
+        return new AgentWriteTarget(resolver, title);
+    }
+
+    /** Only the UI context or a native target choice can designate an existing destination. */
     public synchronized long mapTarget(JSONObject args) {
         if ("new".equals(destinationMode)) return 0;
         if (destinationId > 0) return destinationId;
-        JSONArray sources = args.optJSONArray("source_ids");
-        if (sources != null && sources.length() == 1) return sources.optLong(0, 0);
-        if ((sources == null || sources.length() == 0) && !inputRead && reads.size() == 1)
-            return reads.keySet().iterator().next();
         return 0;
     }
 
@@ -164,6 +233,7 @@ public final class AgentTools {
         originalUpdatesAllowed = false;
         destinationId = 0;
         destinationMode = "new";
+        reviewedTextCreation = false;
         cancelled = false;
     }
 
@@ -178,6 +248,7 @@ public final class AgentTools {
     }
 
     public synchronized void finishCommand() {
+        reviewedTextCreation = false;
         if (!current.empty()) {
             journal.add(current);
             if (journal.size() > 10) {
@@ -603,23 +674,28 @@ public final class AgentTools {
         if (current.created.size() >= 2) {
             return error("CREATE_LIMIT");
         }
-        JSONArray sources = args.optJSONArray("source_ids");
+        boolean independentText = reviewedTextCreation && args.optString("_mind_map", "").isEmpty();
+        JSONArray sources = independentText ? new JSONArray() : args.optJSONArray("source_ids");
         if (sources == null) {
             sources = new JSONArray();
         }
-        if (!allowed.isEmpty() && sources.length() == 0 && !inputRead) {
+        if (sources.length() == 0 && (!inputRead || independentText)) {
+            // Provenance comes from native read snapshots; the model need not repeat every ID.
+            for (long id : reads.keySet()) sources.put(id);
+        }
+        if (!allowed.isEmpty() && sources.length() == 0 && !inputRead && !independentText) {
             return error("SOURCE_IDS_REQUIRED");
         }
         if (sources.length() > 3) {
             return error("SOURCE_LIMIT");
         }
-        if (inputRead && inputBody.length() > 3000) {
+        if (inputRead && inputBody.length() > 3000 && !independentText) {
             return error("READ_FULL_SOURCE_FIRST");
         }
         ArrayList<ContentProviderOperation> operations = new ArrayList<>();
         for (int i = 0; i < sources.length(); i++) {
             Row source = reads.get(sources.getLong(i));
-            if (source == null || source.body.length() > 3000) {
+            if (source == null || (source.body.length() > 3000 && !independentText)) {
                 return error("READ_FULL_SOURCE_FIRST");
             }
             operations.add(assertVersion(source));
@@ -726,14 +802,13 @@ public final class AgentTools {
         if (protectedNotes.contains(id)) {
             return error("CLOSE_EDITOR_BEFORE_TAGGING");
         }
-        if (before.body.length() > 3000) {
-            return error("READ_FULL_SOURCE_FIRST");
-        }
         String mode = args.getString("mode");
         if (!"append".equals(mode) && !"replace".equals(mode)) {
             return error("INVALID_UPDATE");
         }
         boolean append = "append".equals(mode), checklist = args.optBoolean("checklist", false);
+        if (before.body.length() > 3000 && (!append || mapOnly))
+            return error("READ_FULL_SOURCE_FIRST");
         if (!mapOnly
                 && destinationId == id
                 && ("append".equals(destinationMode) || "replace".equals(destinationMode))
@@ -1113,7 +1188,9 @@ public final class AgentTools {
             case "create_note":
                 if (before.body.length() > 3000)
                     throw new IllegalArgumentException("READ_FULL_SOURCE_FIRST");
-                if (before.mode == 1) throw new IllegalArgumentException("USE_CHECKLIST_TOOL");
+                if (before.mode == 1 && !(originalUpdatesAllowed && "replace".equals(destinationMode)
+                        && destinationId == before.id))
+                    throw new IllegalArgumentException("USE_CHECKLIST_TOOL");
                 body = args.getString("body");
                 mode = args.optBoolean("checklist", false) ? 1 : 0;
                 kind = "body";

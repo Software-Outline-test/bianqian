@@ -64,6 +64,54 @@ public class AgentFeatureTest extends NoteFeatureTestCase {
         return tools.execute(java.util.UUID.randomUUID().toString(), name, args);
     }
 
+    public void testPreviewDestinationFollowsEntryContextNotSourceIds() throws Exception {
+        long source = saved("source original", 0).getNoteId();
+        read(source);
+        JSONObject map = new JSONObject().put("title", "预览")
+                .put("source_ids", new JSONArray().put(source))
+                .put("nodes", new JSONArray().put(new JSONObject().put("id", "root")
+                        .put("parent", JSONObject.NULL).put("text", "主题")));
+        tools.setDestination(0, "reply");
+        assertEquals(0, tools.previewMap(map).targetId);
+        tools.setDestination(source, "reply");
+        assertEquals(source, tools.previewMap(map).targetId);
+    }
+
+    public void testAppendingToLongTargetPreservesItsCompleteOriginalBody() throws Exception {
+        StringBuilder original = new StringBuilder();
+        for (int i = 0; i < 5000; i++) original.append('字');
+        long targetId = saved(original.toString(), 0).getNoteId();
+        tools.setDestination(targetId, "append");
+        assertTrue(run("read_note", new JSONObject().put("id", targetId)).getBoolean("success"));
+        tools.allowOriginalUpdates(true);
+        assertTrue(run("update_note", new JSONObject().put("id", targetId).put("mode", "append")
+                .put("body", "补充内容")).getBoolean("success"));
+        assertEquals(original.toString() + "\n\n补充内容", text(targetId, NoteColumns.SNIPPET));
+    }
+
+    public void testReviewedNewTextDoesNotTrustHistoricalModelSourceIds() throws Exception {
+        long original = saved("source original", 0).getNoteId();
+        assertTrue(run("search_notes", new JSONObject().put("query", "source")).getBoolean("success"));
+        tools.setDestination(0, "new");
+        tools.allowReviewedTextCreation(true);
+        JSONObject result = run("create_note", new JSONObject().put("title", "聊天结果").put("body", "已确认的内容")
+                .put("source_ids", new JSONArray().put(999999)));
+        assertTrue(result.getBoolean("success"));
+        assertEquals("已确认的内容", text(result.getLong("id"), NoteColumns.SNIPPET));
+        assertEquals("source original", text(original, NoteColumns.SNIPPET));
+    }
+
+    public void testReviewedTextStillRejectsChangedNativeReadSnapshots() throws Exception {
+        WorkingNote original = saved("source original", 0);
+        read(original.getNoteId());
+        original.setWorkingText("source manually changed"); assertTrue(original.saveNote());
+        tools.setDestination(0, "new");
+        tools.allowReviewedTextCreation(true);
+        JSONObject result = run("create_note", new JSONObject().put("title", "过期结果").put("body", "旧版本摘要"));
+        assertFalse(result.getBoolean("success"));
+        assertEquals("source manually changed", text(original.getNoteId(), NoteColumns.SNIPPET));
+    }
+
     private void read(long id) throws Exception {
         assertTrue(
                 run("search_notes", new JSONObject().put("query", "source")).getBoolean("success"));
@@ -203,6 +251,97 @@ public class AgentFeatureTest extends NoteFeatureTestCase {
         return (Dialog) get(host, AgentUi.Host.class, "dialog");
     }
 
+    private CharSequence assistantMenuTitle(android.app.Activity activity) {
+        android.widget.PopupMenu popup =
+                new android.widget.PopupMenu(activity, activity.getWindow().getDecorView());
+        activity.onPrepareOptionsMenu(popup.getMenu());
+        return popup.getMenu().findItem(R.id.menu_ai_agent).getTitle();
+    }
+
+    public void testAssistantMenuTogglesAvatarWithoutOpeningChat() {
+        openHome();
+        onMain(() -> {
+            assertTrue(AgentUi.isAssistantVisible(home));
+            assertEquals(home.getString(R.string.agent_hide_assistant), assistantMenuTitle(home));
+        });
+        assertTrue(getInstrumentation().invokeMenuActionSync(home, R.id.menu_ai_agent, 0));
+        onMain(() -> {
+            assertFalse(AgentUi.isAssistantVisible(home));
+            assertEquals(View.GONE,
+                    home.getWindow().getDecorView().findViewById(R.id.agent_avatar).getVisibility());
+            assertEquals(home.getString(R.string.agent_show_assistant), assistantMenuTitle(home));
+            assertNull(panel());
+        });
+        assertTrue(getInstrumentation().invokeMenuActionSync(home, R.id.menu_ai_agent, 0));
+        onMain(() -> {
+            assertTrue(AgentUi.isAssistantVisible(home));
+            assertEquals(View.VISIBLE,
+                    home.getWindow().getDecorView().findViewById(R.id.agent_avatar).getVisibility());
+            assertNull("Summoning must not open chat", panel());
+        });
+    }
+
+    public void testHidingAssistantDismissesChatAndShortcutCanReopenIt() {
+        openHome();
+        onMain(() -> {
+            AgentUi.toggle(home);
+            Dialog previous = panel();
+            assertTrue(previous.isShowing());
+            AgentUi.toggleAssistantVisibility(home);
+            assertFalse(previous.isShowing());
+            assertFalse(AgentUi.isAssistantVisible(home));
+            assertTrue(AgentUi.shortcut(home, new KeyEvent(0, 0,
+                    KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_J, 0, KeyEvent.META_CTRL_ON)));
+            assertTrue(AgentUi.isAssistantVisible(home));
+            assertTrue(panel().isShowing());
+        });
+    }
+
+    public void testHiddenAssistantSurvivesHostRecreation() {
+        openHome();
+        onMain(() -> {
+            AgentUi.toggleAssistantVisibility(home);
+            android.app.Fragment previous = home.getFragmentManager()
+                    .findFragmentByTag("notes_agent_host");
+            home.getFragmentManager().beginTransaction().remove(previous).commit();
+            home.getFragmentManager().executePendingTransactions();
+            AgentUi.install(home);
+            assertNotSame(previous,
+                    home.getFragmentManager().findFragmentByTag("notes_agent_host"));
+            assertFalse(AgentUi.isAssistantVisible(home));
+            assertEquals(View.GONE,
+                    home.getWindow().getDecorView().findViewById(R.id.agent_avatar).getVisibility());
+            assertNull(panel());
+        });
+    }
+
+    public void testAssistantVisibilityIsSharedBetweenHomeAndEditor() {
+        long id = saved("source original", 0).getNoteId();
+        openHome();
+        onMain(() -> AgentUi.toggleAssistantVisibility(home));
+        editor = (net.micode.notes.ui.NoteEditActivity) getInstrumentation().startActivitySync(
+                new android.content.Intent(target, net.micode.notes.ui.NoteEditActivity.class)
+                        .setAction(android.content.Intent.ACTION_VIEW)
+                        .putExtra(android.content.Intent.EXTRA_UID, id)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        onMain(() -> {
+            assertEquals(View.GONE, editor.getWindow().getDecorView()
+                    .findViewById(R.id.agent_avatar).getVisibility());
+            assertEquals(editor.getString(R.string.agent_show_assistant), assistantMenuTitle(editor));
+        });
+        assertTrue(getInstrumentation().invokeMenuActionSync(editor, R.id.menu_ai_agent, 0));
+        onMain(() -> {
+            assertTrue(AgentUi.isAssistantVisible(editor));
+            assertEquals(View.VISIBLE, editor.getWindow().getDecorView()
+                    .findViewById(R.id.agent_avatar).getVisibility());
+            assertEquals(View.VISIBLE, home.getWindow().getDecorView()
+                    .findViewById(R.id.agent_avatar).getVisibility());
+            assertEquals(editor.getString(R.string.agent_hide_assistant), assistantMenuTitle(editor));
+            Object host = editor.getFragmentManager().findFragmentByTag("notes_agent_host");
+            assertNull(get(host, AgentUi.Host.class, "dialog"));
+        });
+    }
+
     public void testEditorOpeningAgentSavesCurrentTextWithoutAdvancingCheckpoint() {
         WorkingNote note = saved("source original", 0);
         openHome();
@@ -275,11 +414,7 @@ public class AgentFeatureTest extends NoteFeatureTestCase {
                     AgentUi.Host host =
                             (AgentUi.Host)
                                     home.getFragmentManager().findFragmentByTag("notes_agent_host");
-                    // Header is first child of the programmatic panel content.
-                    android.view.ViewGroup outer =
-                            (android.view.ViewGroup) window.findViewById(R.id.agent_panel);
-                    android.view.ViewGroup content = (android.view.ViewGroup) outer.getChildAt(0);
-                    View title = ((android.view.ViewGroup) content.getChildAt(0)).getChildAt(0);
+                    View title = window.findViewById(R.id.agent_panel_title);
                     drag(title, -30, 40);
                     assertTrue(window.getWindow().getAttributes().y != before.y);
                     int oldWidth = window.getWindow().getAttributes().width;

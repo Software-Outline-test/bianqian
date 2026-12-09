@@ -3,6 +3,10 @@ $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $taskLocal = Join-Path $taskRoot 'work\local-ai'
 $taskTls = Join-Path $taskLocal 'tls'
+$taskSupervisor = Get-ScheduledTask -TaskName 'MiNotes-Local-AI' -ErrorAction SilentlyContinue
+if ($taskSupervisor -and ($taskSupervisor.Actions.Arguments -like ('*' + $taskRoot.Replace('\','/') + '/work/local-ai/keep_gateway.py*'))) {
+    Stop-ScheduledTask -TaskName 'MiNotes-Local-AI'
+}
 $taskPidFile = Join-Path $taskLocal 'server.pid'
 if (Test-Path -LiteralPath $taskPidFile) {
     $taskServerId = [int](Get-Content -LiteralPath $taskPidFile -Raw)
@@ -19,7 +23,7 @@ if (Test-Path -LiteralPath $taskProperties) {
         $taskSdk = $taskLine.Substring(8) -replace '\\:', ':' -replace '\\\\', '\'
         $taskAdb = Join-Path $taskSdk 'platform-tools\adb.exe'
         if (Test-Path -LiteralPath $taskAdb) {
-            $taskConnected = (& $taskAdb devices) -match ('^' + [regex]::Escape($Serial) + '\s+device$')
+            $taskConnected = (& $taskAdb devices -l) -match ('^' + [regex]::Escape($Serial) + '\s+device\s+product:sdk_gphone')
             if ($taskConnected) {
                 $taskName = (& $taskAdb -s $Serial emu avd name | Select-Object -First 1).Trim()
                 if ($taskName -eq 'NotesAiTest') { & $taskAdb -s $Serial emu kill }

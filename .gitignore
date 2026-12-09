@@ -25,6 +25,8 @@ project.properties
 *.db-journal
 *.db-wal
 *.db-shm
+*.log
+*.hprof
 
 # AI gateway local environments, credentials and Python caches
 **/.env
@@ -33,6 +35,9 @@ project.properties
 **/.venv/
 **/__pycache__/
 **/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+*.py[cod]
 /server/evaluation-report*.json
 
 # Local TLS identities and credentials

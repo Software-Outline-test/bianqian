@@ -104,12 +104,25 @@ def test_concurrent_duplicate_requests_share_one_call():
     asyncio.run(run())
 
 
-def test_user_limit_and_global_budget():
+def test_user_request_limit():
     with TestClient(create_app(settings(daily_requests=1), good_provider)) as client:
         assert client.post("/v1/notes/transform", json=request(), headers=HEADERS).status_code == 200
         assert client.post("/v1/notes/transform", json=request(), headers=HEADERS).json()["code"] == "DAILY_LIMIT"
-    with TestClient(create_app(settings(global_token_budget=1), good_provider)) as client:
-        assert client.post("/v1/notes/transform", json=request(), headers=HEADERS).json()["code"] == "BUDGET_LIMIT"
+
+
+def test_transform_usage_does_not_block_later_requests():
+    async def high_usage(_request):
+        return output(), 1000000
+    with TestClient(create_app(settings(), high_usage)) as client:
+        for _ in range(3):
+            assert client.post("/v1/notes/transform", json=request(), headers=HEADERS).status_code == 200
+
+
+def test_legacy_token_budget_configuration_is_ignored():
+    # A legacy local env entry must not silently re-enable the removed budget gate.
+    configured = Settings.from_env({"AI_GLOBAL_TOKEN_BUDGET": "1"})
+    assert not hasattr(configured, "global_token_budget")
+    assert configured.daily_requests == 100 and configured.context_tokens == 32768
 
 
 @pytest.mark.parametrize("kind", ["timeout", "exception", "provider_error"])

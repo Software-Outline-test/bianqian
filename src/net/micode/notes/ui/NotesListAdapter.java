@@ -18,29 +18,25 @@ package net.micode.notes.ui;
 
 import android.content.Context;
 import android.database.Cursor;
-import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CursorAdapter;
 
 import net.micode.notes.data.Notes;
+import net.micode.notes.data.Notes.NoteColumns;
+import net.micode.notes.model.NoteSelection;
 
-import java.util.Collection;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
+import java.util.Map;
 
 
 public class NotesListAdapter extends CursorAdapter {
-    private static final String TAG = "NotesListAdapter";
-    private HashMap<Integer, Boolean> mSelectedIndex;
-    private int mNotesCount;
+    private final NoteSelection mSelection = new NoteSelection();
     private boolean mChoiceMode;
 
     public NotesListAdapter(Context context) {
         super(context, null, 0);
-        mSelectedIndex = new HashMap<Integer, Boolean>();
-        mNotesCount = 0;
     }
 
     @Override
@@ -58,7 +54,8 @@ public class NotesListAdapter extends CursorAdapter {
     }
 
     public void setCheckedItem(final int position, final boolean checked) {
-        mSelectedIndex.put(position, checked);
+        if (position < 0 || position >= getCount()) { return; }
+        mSelection.setChecked(getItemId(position), checked);
         notifyDataSetChanged();
     }
 
@@ -67,88 +64,77 @@ public class NotesListAdapter extends CursorAdapter {
     }
 
     public void setChoiceMode(boolean mode) {
-        mSelectedIndex.clear();
+        mSelection.clear();
         mChoiceMode = mode;
+        notifyDataSetChanged();
     }
 
     public void selectAll(boolean checked) {
-        Cursor cursor = getCursor();
-        for (int i = 0; i < getCount(); i++) {
-            if (cursor.moveToPosition(i)) {
-                if (NoteItemData.getNoteType(cursor) == Notes.TYPE_NOTE) {
-                    setCheckedItem(i, checked);
-                }
-            }
-        }
+        mSelection.selectAll(checked);
+        notifyDataSetChanged();
     }
 
     public HashSet<Long> getSelectedItemIds() {
-        HashSet<Long> itemSet = new HashSet<Long>();
-        for (Integer position : mSelectedIndex.keySet()) {
-            if (mSelectedIndex.get(position) == true) {
-                Long id = getItemId(position);
-                if (id == Notes.ID_ROOT_FOLDER) {
-                    Log.d(TAG, "Wrong item id, should not happen");
-                } else {
-                    itemSet.add(id);
-                }
-            }
-        }
-
-        return itemSet;
+        return new HashSet<Long>(mSelection.selectedIds());
     }
 
     public int getSelectedCount() {
-        Collection<Boolean> values = mSelectedIndex.values();
-        if (null == values) {
-            return 0;
-        }
-        Iterator<Boolean> iter = values.iterator();
-        int count = 0;
-        while (iter.hasNext()) {
-            if (true == iter.next()) {
-                count++;
-            }
-        }
-        return count;
+        return mSelection.size();
     }
 
     public boolean isAllSelected() {
-        int checkedCount = getSelectedCount();
-        return (checkedCount != 0 && checkedCount == mNotesCount);
+        return mSelection.isAllSelected();
     }
 
     public boolean isSelectedItem(final int position) {
-        if (null == mSelectedIndex.get(position)) {
-            return false;
-        }
-        return mSelectedIndex.get(position);
+        return position >= 0 && position < getCount() && mSelection.contains(getItemId(position));
     }
 
-    @Override
-    protected void onContentChanged() {
-        super.onContentChanged();
-        calcNotesCount();
+    public boolean allSelectedPinned() { return mSelection.allPinned(); }
+    public boolean hasSelectedFolders() { return mSelection.hasFolders(); }
+    public boolean canMoveSelected() { return mSelection.canMove(); }
+    public Map<Long, Boolean> getSelectedPinStates() { return mSelection.pinnedStates(); }
+
+    public NoteItemData getSingleSelectedFolder(Context context) {
+        long id = mSelection.singleFolderId();
+        Cursor cursor = getCursor();
+        if (id == 0 || cursor == null) { return null; }
+        int position = cursor.getPosition();
+        try {
+            int idColumn = cursor.getColumnIndexOrThrow(NoteColumns.ID);
+            for (int i = 0; i < cursor.getCount(); i++) {
+                cursor.moveToPosition(i);
+                if (cursor.getLong(idColumn) == id) { return new NoteItemData(context, cursor); }
+            }
+            return null;
+        } finally { cursor.moveToPosition(position); }
     }
 
     @Override
     public void changeCursor(Cursor cursor) {
+        updateSelection(cursor);
         super.changeCursor(cursor);
-        calcNotesCount();
     }
 
-    private void calcNotesCount() {
-        mNotesCount = 0;
-        for (int i = 0; i < getCount(); i++) {
-            Cursor c = (Cursor) getItem(i);
-            if (c != null) {
-                if (NoteItemData.getNoteType(c) == Notes.TYPE_NOTE) {
-                    mNotesCount++;
+    private void updateSelection(Cursor cursor) {
+        ArrayList<NoteSelection.Item> items = new ArrayList<NoteSelection.Item>();
+        if (cursor != null) {
+            int position = cursor.getPosition();
+            try {
+                int id = cursor.getColumnIndexOrThrow(NoteColumns.ID);
+                int type = cursor.getColumnIndexOrThrow(NoteColumns.TYPE);
+                int pinned = cursor.getColumnIndexOrThrow(NoteColumns.PINNED);
+                int parent = cursor.getColumnIndexOrThrow(NoteColumns.PARENT_ID);
+                for (int i = 0; i < cursor.getCount(); i++) {
+                    cursor.moveToPosition(i);
+                    int itemType = cursor.getInt(type);
+                    if (itemType == Notes.TYPE_NOTE || itemType == Notes.TYPE_FOLDER) {
+                        items.add(new NoteSelection.Item(cursor.getLong(id), itemType == Notes.TYPE_FOLDER,
+                                cursor.getInt(pinned) != 0, cursor.getLong(parent) != Notes.ID_CALL_RECORD_FOLDER));
+                    }
                 }
-            } else {
-                Log.e(TAG, "Invalid cursor");
-                return;
-            }
+            } finally { cursor.moveToPosition(position); }
         }
+        mSelection.replaceItems(items);
     }
 }

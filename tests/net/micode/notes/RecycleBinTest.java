@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.app.Instrumentation;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
-import android.view.ActionMode;
 import android.content.SharedPreferences;
 import android.preference.PreferenceManager;
 import android.appwidget.AppWidgetManager;
@@ -20,13 +19,11 @@ import android.content.pm.ProviderInfo;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
-import android.graphics.Bitmap;
 import android.net.Uri;
 import android.test.InstrumentationTestCase;
 import android.test.RenamingDelegatingContext;
 import android.test.mock.MockContentResolver;
 import android.view.View;
-import android.widget.CheckBox;
 import android.widget.ListView;
 
 import net.micode.notes.data.Notes;
@@ -50,7 +47,6 @@ import net.micode.notes.ui.NotesListActivity;
 import net.micode.notes.ui.NotesListItem;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -294,7 +290,7 @@ public class RecycleBinTest extends InstrumentationTestCase {
         assertEquals("second", WorkingNote.load(context, second.getNoteId()).getContent());
     }
 
-    public void testClearUsesConfirmedIdsAndDoesNotDeleteNewArrivals() {
+    public void testPurgeUsesExplicitIdsAndDoesNotDeleteNewArrivals() {
         WorkingNote first = saved("first", 0);
         assertTrue(RecycleBin.trash(resolver, ids(first.getNoteId())).success);
         HashSet<Long> confirmed = ids(first.getNoteId());
@@ -408,124 +404,128 @@ public class RecycleBinTest extends InstrumentationTestCase {
         assertTrue(saved("next", 0).getNoteId() > note.getNoteId());
     }
 
-    public void testReadOnlyPreviewAndRestoreFromRecyclePage() throws Exception {
-        WorkingNote note = highIdNote("read-only preview\nsecond line");
-        note.setTags(NoteTags.STUDY); assertTrue(note.saveNote());
+    public void testCardShowsTitleExcerptTagsAndReadOnlyPreview() throws Exception {
+        WorkingNote note = highIdNote("同句覆盖\n判定覆盖\t短路求值");
+        note.setTitle("白盒测试课堂笔记"); note.setTags(NoteTags.STUDY); assertTrue(note.saveNote());
         assertTrue(RecycleBin.trash(resolver, ids(note.getNoteId())).success);
         openPage(); waitCount(1);
-        capture("recycle-list.png");
         onMain(() -> {
-            ListView list = (ListView) activity.findViewById(R.id.recycle_list);
-            View row = list.getChildAt(0);
-            assertEquals(View.GONE, activity.findViewById(R.id.recycle_status).getVisibility());
-            assertEquals("read-only preview", ((android.widget.TextView) row.findViewById(
+            View row = recycleRow(note.getNoteId());
+            assertEquals("白盒测试课堂笔记", ((android.widget.TextView) row.findViewById(
                     R.id.recycle_item_title)).getText().toString());
-            android.widget.TextView date = (android.widget.TextView) row.findViewById(R.id.recycle_item_meta);
+            assertEquals("同句覆盖 判定覆盖 短路求值", ((android.widget.TextView) row.findViewById(
+                    R.id.recycle_item_excerpt)).getText().toString());
+            View date = row.findViewById(R.id.recycle_item_meta);
             android.widget.TextView tags = (android.widget.TextView) row.findViewById(R.id.recycle_item_tags);
             assertSame(date.getParent(), tags.getParent());
             assertEquals(NoteTags.display(activity, NoteTags.STUDY), tags.getText().toString());
-            assertFalse(date.getText().toString().contains("\n"));
-            list.performItemClick(row, 0, note.getNoteId());
-        });
-        capture("recycle-preview.png");
-        onMain(() -> dialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick());
-        onMain(() -> dialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick());
-        waitCount(0);
-        assertTrue(DataUtils.visibleInNoteDatabase(resolver, note.getNoteId(), Notes.TYPE_NOTE));
-        assertEquals(NoteTags.STUDY, WorkingNote.load(context, note.getNoteId()).getTags());
-    }
-
-    public void testClearConfirmationCancelAndCommit() throws Exception {
-        WorkingNote first = highIdNote("first"), second = highIdNote("second");
-        assertTrue(RecycleBin.trash(resolver, ids(first.getNoteId(), second.getNoteId())).success);
-        openPage(); waitCount(2);
-        longPressFirst();
-        onMain(() -> activity.findViewById(R.id.recycle_clear).performClick());
-        onMain(() -> dialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick());
-        assertEquals(2, RecycleBin.count(resolver));
-        onMain(() -> activity.findViewById(R.id.recycle_clear).performClick());
-        onMain(() -> dialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick());
-        waitCount(0);
-        assertFalse(DataUtils.existInNoteDatabase(resolver, first.getNoteId()));
-        assertFalse(DataUtils.existInNoteDatabase(resolver, second.getNoteId()));
-    }
-
-    public void testBatchSelectionAndRestoreFromRecyclePage() throws Exception {
-        WorkingNote first = highIdNote("first"), second = highIdNote("second");
-        assertTrue(RecycleBin.trash(resolver, ids(first.getNoteId(), second.getNoteId())).success);
-        openPage(); waitCount(2);
-        longPressFirst();
-        onMain(() -> {
-            assertTrue(activity.findViewById(R.id.recycle_restore).isEnabled());
-            activity.findViewById(R.id.recycle_select_all).performClick();
-            assertTrue(activity.findViewById(R.id.recycle_restore).isEnabled());
-            activity.findViewById(R.id.recycle_restore).performClick();
-        });
-        onMain(() -> dialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick());
-        waitCount(0);
-        assertTrue(DataUtils.visibleInNoteDatabase(resolver, first.getNoteId(), Notes.TYPE_NOTE));
-        assertTrue(DataUtils.visibleInNoteDatabase(resolver, second.getNoteId(), Notes.TYPE_NOTE));
-    }
-
-    public void testLongPressEntersSelectionAndBackRestoresBrowseMode() throws Exception {
-        WorkingNote first = highIdNote("课程笔记"), second = highIdNote("购物清单");
-        assertTrue(RecycleBin.trash(resolver, ids(first.getNoteId(), second.getNoteId())).success);
-        openPage(); waitCount(2);
-        assertBrowseMode();
-        capture("recycle-browse-mode.png");
-        longPressFirst();
-        onMain(() -> {
-            assertEquals(View.VISIBLE, activity.findViewById(R.id.recycle_top_actions).getVisibility());
-            assertEquals(View.VISIBLE, activity.findViewById(R.id.recycle_bottom_actions).getVisibility());
-            ListView list = (ListView) activity.findViewById(R.id.recycle_list);
-            CheckBox check = (CheckBox) list.getChildAt(0).findViewById(R.id.recycle_item_check);
-            assertEquals(View.VISIBLE, check.getVisibility());
-            assertTrue(check.isChecked());
-            assertTrue(activity.findViewById(R.id.recycle_restore).isEnabled());
-            // In selection mode, a row tap toggles selection instead of opening a preview.
-            list.performItemClick(list.getChildAt(0), 0, list.getAdapter().getItemId(0));
-            assertFalse(activity.findViewById(R.id.recycle_restore).isEnabled());
+            row.findViewById(R.id.recycle_card).performClick();
+            assertNotNull(dialog());
+            dialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
             assertNull(dialog());
         });
-        onMain(() -> {
-            ListView list = (ListView) activity.findViewById(R.id.recycle_list);
-            ((CheckBox) list.getChildAt(1).findViewById(R.id.recycle_item_check)).performClick();
-            assertTrue(activity.findViewById(R.id.recycle_restore).isEnabled());
-        });
-        capture("recycle-selection-mode.png");
-        onMain(() -> activity.onBackPressed());
-        assertBrowseMode();
-        assertFalse(activity.isFinishing());
-        longPressFirst();
-        onMain(() -> activity.findViewById(R.id.recycle_back).performClick());
-        assertBrowseMode();
-        assertEquals(2, RecycleBin.count(resolver));
+        assertEquals(1, RecycleBin.count(resolver));
+        assertEquals("同句覆盖\n判定覆盖\t短路求值", WorkingNote.load(context, note.getNoteId()).getContent());
     }
 
-    public void testSelectionModeSurvivesRecreationWithNoItemsChecked() throws Exception {
+    public void testCardRestoreActsImmediatelyAndOnlyOnClickedNote() throws Exception {
+        WorkingNote first = highIdNote("first"), second = highIdNote("second");
+        assertTrue(RecycleBin.trash(resolver, ids(first.getNoteId(), second.getNoteId())).success);
+        openPage(); waitCount(2);
+        onMain(() -> {
+            recycleRow(first.getNoteId()).findViewById(R.id.recycle_item_restore).performClick();
+            assertNull(dialog());
+            // Repeated events during the pending operation must not affect another card.
+            recycleRow(second.getNoteId()).findViewById(R.id.recycle_item_restore).performClick();
+        });
+        waitCount(1);
+        assertTrue(DataUtils.visibleInNoteDatabase(resolver, first.getNoteId(), Notes.TYPE_NOTE));
+        assertFalse(DataUtils.visibleInNoteDatabase(resolver, second.getNoteId(), Notes.TYPE_NOTE));
+        assertEquals("second", RecycleBin.list(resolver).get(0).content);
+    }
+
+    public void testPermanentDeleteRequiresConfirmationAndLeavesOtherCardsAlone() throws Exception {
+        WorkingNote first = highIdNote("delete target"), second = highIdNote("keep target");
+        first.setTitle("待删除的便签"); assertTrue(first.saveNote());
+        assertTrue(RecycleBin.trash(resolver, ids(first.getNoteId(), second.getNoteId())).success);
+        openPage(); waitCount(2);
+        onMain(() -> {
+            recycleRow(first.getNoteId()).findViewById(R.id.recycle_item_delete).performClick();
+            assertTrue(((android.widget.TextView) dialog().findViewById(R.id.recycle_confirm_message))
+                    .getText().toString().contains("待删除的便签"));
+            dialog().findViewById(R.id.recycle_confirm_cancel).performClick();
+            assertNull(dialog());
+        });
+        assertEquals(2, RecycleBin.count(resolver));
+        onMain(() -> {
+            recycleRow(first.getNoteId()).findViewById(R.id.recycle_item_delete).performClick();
+            dialog().findViewById(R.id.recycle_confirm_delete).performClick();
+        });
+        waitCount(1);
+        assertFalse(DataUtils.existInNoteDatabase(resolver, first.getNoteId()));
+        assertTrue(DataUtils.existInNoteDatabase(resolver, second.getNoteId()));
+    }
+
+    public void testEmptyPageAndBackNeedNoSelectionMode() throws Exception {
+        openPage(); waitCount(0);
+        onMain(() -> {
+            assertEquals(View.VISIBLE, activity.findViewById(R.id.recycle_empty).getVisibility());
+            assertEquals(View.GONE, activity.findViewById(R.id.recycle_list).getVisibility());
+            assertEquals(activity.getString(R.string.recycle_title),
+                    ((android.widget.TextView) activity.findViewById(R.id.recycle_heading)).getText().toString());
+            ListView list = (ListView) activity.findViewById(R.id.recycle_list);
+            assertNull(list.getOnItemLongClickListener());
+            assertFalse(list.isLongClickable());
+            activity.findViewById(R.id.recycle_back).performClick();
+            assertTrue(activity.isFinishing());
+        });
+    }
+
+    public void testLongPressDoesNotHideDirectActionsOrChangeData() throws Exception {
+        WorkingNote note = highIdNote("direct controls");
+        assertTrue(RecycleBin.trash(resolver, ids(note.getNoteId())).success);
+        openPage(); waitCount(1);
+        onMain(() -> {
+            View row = recycleRow(note.getNoteId());
+            assertFalse(row.findViewById(R.id.recycle_card).performLongClick());
+            assertNull(dialog());
+            assertTrue(row.findViewById(R.id.recycle_item_restore).isEnabled());
+            assertTrue(row.findViewById(R.id.recycle_item_delete).isEnabled());
+            assertNull(((ListView) activity.findViewById(R.id.recycle_list)).getOnItemLongClickListener());
+        });
+        assertEquals(1, RecycleBin.count(resolver));
+    }
+
+    public void testCardActionsRemainAvailableAfterRecreation() throws Exception {
         WorkingNote note = highIdNote("recreation");
         assertTrue(RecycleBin.trash(resolver, ids(note.getNoteId())).success);
         openPage(); waitCount(1);
-        longPressFirst();
-        onMain(() -> activity.findViewById(R.id.recycle_select_all).performClick());
         Instrumentation.ActivityMonitor monitor = getInstrumentation().addMonitor(
                 RecycleBinActivity.class.getName(), null, false);
         try {
             onMain(() -> activity.recreate());
             Activity recreated = getInstrumentation().waitForMonitorWithTimeout(monitor, 5000);
-            assertNotNull(recreated);
-            activity = (RecycleBinActivity) recreated;
+            assertNotNull(recreated); activity = (RecycleBinActivity) recreated;
             waitCount(1);
             onMain(() -> {
-                assertEquals(View.VISIBLE, activity.findViewById(R.id.recycle_top_actions).getVisibility());
-                assertEquals(View.VISIBLE, activity.findViewById(R.id.recycle_bottom_actions).getVisibility());
-                assertFalse(activity.findViewById(R.id.recycle_restore).isEnabled());
-                activity.onBackPressed();
+                View row = recycleRow(note.getNoteId());
+                assertTrue(row.findViewById(R.id.recycle_item_restore).isEnabled());
+                assertTrue(row.findViewById(R.id.recycle_item_delete).isEnabled());
             });
-            assertBrowseMode();
-        } finally {
-            getInstrumentation().removeMonitor(monitor);
-        }
+        } finally { getInstrumentation().removeMonitor(monitor); }
+    }
+
+    public void testFolderCardRestoresItsDeletedChildren() throws Exception {
+        long folder = folder("恢复文件夹", Notes.ID_ROOT_FOLDER);
+        WorkingNote child = highIdNote("folder child");
+        ContentValues parent = new ContentValues(); parent.put(NoteColumns.PARENT_ID, folder);
+        resolver.update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, child.getNoteId()), parent, null, null);
+        assertTrue(RecycleBin.trash(resolver, ids(folder)).success);
+        openPage(); waitCount(2);
+        onMain(() -> recycleRow(folder).findViewById(R.id.recycle_item_restore).performClick());
+        waitCount(0);
+        assertEquals(folder, WorkingNote.load(context, child.getNoteId()).getFolderId());
+        assertEquals("folder child", WorkingNote.load(context, child.getNoteId()).getContent());
     }
 
     public void testFutureReminderRestoresAndIsCancelledWhenRecycledAgain() {
@@ -573,9 +573,7 @@ public class RecycleBinTest extends InstrumentationTestCase {
         openHome();
         selectHomeNote(note.getNoteId());
         onMain(() -> {
-            Object callback = get(home, NotesListActivity.class, "mModeCallBack");
-            ActionMode mode = (ActionMode) get(callback, callback.getClass(), "mActionMode");
-            mode.finish();
+            home.findViewById(R.id.selection_cancel).performClick();
         });
         onMain(() -> {
             assertEquals(View.VISIBLE, home.findViewById(R.id.more_options).getVisibility());
@@ -591,13 +589,9 @@ public class RecycleBinTest extends InstrumentationTestCase {
         openHome();
         selectHomeNote(note.getNoteId());
         onMain(() -> {
-            try {
-                java.lang.reflect.Method method = NotesListActivity.class.getDeclaredMethod("batchDelete");
-                method.setAccessible(true);
-                method.invoke(home);
-            } catch (ReflectiveOperationException error) {
-                throw new AssertionError(error);
-            }
+            home.findViewById(R.id.selection_delete).performClick();
+            ((AlertDialog) get(home, NotesListActivity.class, "mFolderDialog"))
+                    .getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         });
         long end = android.os.SystemClock.uptimeMillis() + 5000;
         while (android.os.SystemClock.uptimeMillis() < end) {
@@ -698,45 +692,27 @@ public class RecycleBinTest extends InstrumentationTestCase {
         Intent intent = new Intent(target, RecycleBinActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         activity = (RecycleBinActivity) getInstrumentation().startActivitySync(intent);
     }
-    private void longPressFirst() {
-        onMain(() -> {
-            ListView list = (ListView) activity.findViewById(R.id.recycle_list);
-            assertTrue(list.getOnItemLongClickListener().onItemLongClick(list,
-                    list.getChildAt(0), 0, list.getAdapter().getItemId(0)));
-        });
-    }
-    private void assertBrowseMode() {
-        onMain(() -> {
-            assertEquals(View.GONE, activity.findViewById(R.id.recycle_top_actions).getVisibility());
-            assertEquals(View.GONE, activity.findViewById(R.id.recycle_bottom_actions).getVisibility());
-            ListView list = (ListView) activity.findViewById(R.id.recycle_list);
-            for (int i = 0; i < list.getChildCount(); i++) {
-                assertEquals(View.GONE, list.getChildAt(i).findViewById(R.id.recycle_item_check).getVisibility());
-            }
-        });
+    private View recycleRow(long id) {
+        ListView list = (ListView) activity.findViewById(R.id.recycle_list);
+        for (int i = 0; i < list.getChildCount(); i++) {
+            if (list.getAdapter().getItemId(list.getFirstVisiblePosition() + i) == id) { return list.getChildAt(i); }
+        }
+        throw new AssertionError("Recycle card not visible: " + id);
     }
     private void waitCount(int count) {
         long end = android.os.SystemClock.uptimeMillis() + 5000;
         final boolean[] ready = new boolean[1];
         while (android.os.SystemClock.uptimeMillis() < end) {
             onMain(() -> ready[0] = ((List<?>) get(activity, RecycleBinActivity.class, "mItems")).size() == count
-                    && !(Boolean) get(activity, RecycleBinActivity.class, "mBusy"));
+                    && !(Boolean) get(activity, RecycleBinActivity.class, "mBusy")
+                    && !(Boolean) get(activity, RecycleBinActivity.class, "mLoading"));
             if (ready[0]) { return; }
             android.os.SystemClock.sleep(30);
         }
         fail("Recycle list did not reach expected count " + count);
     }
     private AlertDialog dialog() { return (AlertDialog) get(activity, RecycleBinActivity.class, "mDialog"); }
-    private void capture(String name) throws Exception {
-        if (android.os.Build.VERSION.SDK_INT >= 18) {
-            android.os.SystemClock.sleep(500);
-            Bitmap bitmap = getInstrumentation().getUiAutomation().takeScreenshot();
-            try (FileOutputStream stream = new FileOutputStream(new File(
-                    getInstrumentation().getTargetContext().getCacheDir(), name))) {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
-            } finally { bitmap.recycle(); }
-        }
-    }
+
     private void onMain(Runnable action) {
         final Throwable[] error = new Throwable[1];
         getInstrumentation().runOnMainSync(() -> { try { action.run(); } catch (Throwable e) { error[0] = e; } });

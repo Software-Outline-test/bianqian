@@ -1,4 +1,6 @@
 """Authenticated metadata discovery only; never probes models by running inference."""
+from __future__ import annotations
+
 import asyncio
 import json
 import time

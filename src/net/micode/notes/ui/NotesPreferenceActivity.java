@@ -41,6 +41,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import net.micode.notes.R;
+import net.micode.notes.ai.AgentSession;
+import net.micode.notes.ai.AiSettings;
 import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.NoteColumns;
 import net.micode.notes.gtask.remote.GTaskSyncService;
@@ -75,6 +77,18 @@ public class NotesPreferenceActivity extends PreferenceActivity {
         getActionBar().setDisplayHomeAsUpEnabled(true);
 
         addPreferencesFromResource(R.xml.preferences);
+        findPreference("pref_ai_service").setOnPreferenceClickListener(preference -> {
+            AgentSession session = AgentSession.get(this);
+            AiSettings.show(this, () -> {
+                if (session.running || session.question() != null) {
+                    session.stop();
+                }
+                session.clear();
+                session.models = null;
+                session.selectedModel = null;
+            });
+            return true;
+        });
         mAccountCategory = (PreferenceCategory) findPreference(PREFERENCE_SYNC_ACCOUNT_KEY);
         mReceiver = new GTaskReceiver();
         IntentFilter filter = new IntentFilter();

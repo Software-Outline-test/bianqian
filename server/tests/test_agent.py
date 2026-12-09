@@ -45,7 +45,7 @@ def mock(monkeypatch, message, finish="tool_calls"):
         payload = json.loads(req.content)
         assert payload["messages"][0]["role"] == "system"
         assert payload["thinking"] == {"type": "disabled"}
-        assert {t["function"]["name"] for t in payload["tools"]} == {"search_notes", "read_note", "create_note", "merge_note_tags", "read_input", "create_mind_map", "set_note_mind_map", "ask_user", "update_note", "set_note_properties", "edit_checklist_item", "edit_note_text", "remove_attachment", "delete_note", "restore_note", "remove_mind_map", "list_recycled", "list_folders"}
+        assert {t["function"]["name"] for t in payload["tools"]} == {"preview_mind_map", "search_notes", "read_note", "create_note", "merge_note_tags", "read_input", "create_mind_map", "set_note_mind_map", "ask_user", "update_note", "set_note_properties", "edit_checklist_item", "edit_note_text", "remove_attachment", "delete_note", "restore_note", "remove_mind_map", "list_recycled", "list_folders"}
         return httpx.Response(200, json={"choices": [{"finish_reason": finish, "message": message}], "usage": {"total_tokens": 42}})
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs))
 
@@ -146,8 +146,23 @@ def test_agent_route_auth_limits_dedup_and_sanitized_errors(monkeypatch):
     with TestClient(create_app(settings(), provider, Catalog())) as client:
         response = client.post("/v1/agent/step", json=request(), headers=HEADERS)
         assert response.status_code == 502 and "secret-private-note" not in response.text
-    with TestClient(create_app(settings(global_token_budget=1), provider, Catalog())) as client:
-        assert client.post("/v1/agent/step", json=request(), headers=HEADERS).json()["code"] == "BUDGET_LIMIT"
+
+
+@pytest.mark.parametrize("analysis_mode", [None, "extract"])
+def test_agent_usage_does_not_block_later_requests(monkeypatch, analysis_mode):
+    import app.main as main
+    async def high_usage(config, data):
+        assert data.analysis_mode == analysis_mode
+        return {"request_id": data.request_id, "model": config.model,
+                "message": "只读结果", "tool_calls": []}, 1000000
+    monkeypatch.setattr(main, "agent_step", high_usage)
+    provider = ModelProvider(ProviderConfig("https://provider.test/chat/completions", "synthetic", "test-model"))
+    with TestClient(create_app(settings(), provider, Catalog())) as client:
+        for _ in range(3):
+            data = request()
+            if analysis_mode is not None:
+                data["analysis_mode"] = analysis_mode
+            assert client.post("/v1/agent/step", json=data, headers=HEADERS).status_code == 200
 
 
 def test_in_place_map_contract_has_no_body_or_title_replacement():

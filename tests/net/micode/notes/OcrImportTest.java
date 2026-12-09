@@ -349,7 +349,7 @@ public class OcrImportTest extends InstrumentationTestCase {
         onMain(()->{
             android.widget.PopupMenu popup=new android.widget.PopupMenu(home,home.findViewById(R.id.more_options));
             home.onPrepareOptionsMenu(popup.getMenu());
-            assertNotNull(popup.getMenu().findItem(R.id.menu_ai_agent));assertNull(popup.getMenu().findItem(R.id.menu_ocr_import));
+            assertNotNull(popup.getMenu().findItem(R.id.menu_ai_agent));assertNotNull(popup.getMenu().findItem(R.id.menu_ocr_import));
             assertEquals(0,countNotes());
         });
     }

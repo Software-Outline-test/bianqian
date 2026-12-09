@@ -4,17 +4,13 @@
     <string name="agent_choose">请选择后继续，也可以在输入框补充要求。</string>
     <string name="agent_previous">上一步</string>
     <string name="agent_continue">继续</string>
-    <string name="agent_photos">图片</string>
-    <string name="agent_tasks">功能</string>
     <string name="agent_ocr_attached">已采用来源文字：%1$d 字；发送命令后才交给模型。</string>
     <string name="agent_choices_stale">这个选择已失效，请重新选择当前步骤。</string>
     <string name="agent_back_done">已返回上一选择；本任务已经保存的改动已撤销。</string>
     <string name="agent_choice_writes">请先完成本次任务，再开始新的选择步骤。</string>
-    <string name="agent_ocr_save_text">直接儲存文字（無需 AI）</string>
     <string name="agent_question_single">%1$s（單選）</string>
     <string name="agent_question_multi">%1$s（可多選）</string>
     <string name="agent_option_description">%1$s\n%2$s</string>
     <string name="mind_map_selection">已選：%1$s · %2$d/%3$d 節點</string>
     <string name="mind_map_edit_title">心智圖 · 點節點編輯，長按更多 · %1$d個節點</string>
-    <string name="agent_source_label">來源：%1$s（%2$d字，點擊移除）</string>
 </resources>

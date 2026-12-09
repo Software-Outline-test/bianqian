@@ -19,11 +19,12 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Locale;
+import java.util.Map;
 
 /** Local list preferences and guarded mutations; pinning never changes note content or edit time. */
 public final class NoteOrdering {
     public static final int MODIFIED = 0;
-    public static final int CREATED = 1;
+    public static final int MODIFIED_ASC = 1;
     public static final int TITLE_ASC = 2;
     public static final int TITLE_DESC = 3;
     public static final String PREFERENCES = "note_list_options";
@@ -40,15 +41,30 @@ public final class NoteOrdering {
     }
 
     public static boolean setPinned(ContentResolver resolver, long id, boolean expected, boolean pinned) {
-        if (id <= 0) { return false; }
+        return setPinned(resolver, Collections.singletonMap(id, expected), pinned);
+    }
+
+    /** All selected notes and folders commit together, including validation of unchanged members. */
+    public static boolean setPinned(ContentResolver resolver, Map<Long, Boolean> expected, boolean pinned) {
+        if (expected == null || expected.isEmpty()) { return false; }
         try {
+            ArrayList<ContentProviderOperation> changes = new ArrayList<ContentProviderOperation>();
             ContentValues values = new ContentValues();
             values.put(NoteColumns.PINNED, pinned ? 1 : 0);
-            return resolver.update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, id), values,
-                    RecycleBin.ACTIVE + " AND " + NoteColumns.TYPE + " IN (?,?) AND "
-                            + NoteColumns.PINNED + "=?", new String[] {String.valueOf(Notes.TYPE_NOTE),
-                            String.valueOf(Notes.TYPE_FOLDER), expected ? "1" : "0"}) == 1;
-        } catch (RuntimeException failure) {
+            for (Map.Entry<Long, Boolean> entry : expected.entrySet()) {
+                if (entry.getKey() == null || entry.getKey() <= 0 || entry.getValue() == null) { return false; }
+                changes.add(ContentProviderOperation.newUpdate(
+                        ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, entry.getKey()))
+                        .withValues(values).withSelection(
+                                RecycleBin.ACTIVE + " AND " + NoteColumns.TYPE + " IN (?,?) AND "
+                                        + NoteColumns.PINNED + "=?", new String[] {
+                                        String.valueOf(Notes.TYPE_NOTE), String.valueOf(Notes.TYPE_FOLDER),
+                                        entry.getValue() ? "1" : "0"})
+                        .withExpectedCount(1).build());
+            }
+            resolver.applyBatch(Notes.AUTHORITY, changes);
+            return true;
+        } catch (RemoteException | OperationApplicationException | RuntimeException failure) {
             SafeLog.error("NoteOrdering", "Change pinned state failed", failure);
             return false;
         }
@@ -96,10 +112,10 @@ public final class NoteOrdering {
         mode = normalize(mode);
         String partition = NoteColumns.PINNED + " DESC,CASE WHEN " + NoteColumns.TYPE
                 + " IN (" + Notes.TYPE_FOLDER + "," + Notes.TYPE_SYSTEM + ") THEN 0 ELSE 1 END,";
-        String date = mode == CREATED ? NoteColumns.CREATED_DATE : NoteColumns.MODIFIED_DATE;
+        String direction = mode == MODIFIED_ASC ? " ASC," : " DESC,";
         Cursor source = resolver.query(Notes.CONTENT_NOTE_URI, projection, selection, args,
-                partition + date + " DESC," + NoteColumns.ID + " DESC");
-        if (source == null || mode == MODIFIED || mode == CREATED) { return source; }
+                partition + NoteColumns.MODIFIED_DATE + direction + NoteColumns.ID + " DESC");
+        if (source == null || mode == MODIFIED || mode == MODIFIED_ASC) { return source; }
         MatrixCursor result = null;
         try {
             ArrayList<Row> rows = new ArrayList<Row>();

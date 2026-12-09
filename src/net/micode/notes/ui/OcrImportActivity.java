@@ -23,7 +23,6 @@ import net.micode.notes.ocr.OcrController;
 import net.micode.notes.ocr.OcrDraft;
 import net.micode.notes.tool.DataUtils;
 import net.micode.notes.tool.SafeLog;
-import net.micode.notes.ai.AiSessionStore;
 
 /** Select an image, review locally recognized text, then open an unsaved editor draft. */
 public class OcrImportActivity extends Activity implements OcrController.Listener {
@@ -68,7 +67,6 @@ public class OcrImportActivity extends Activity implements OcrController.Listene
         mChoose.setOnClickListener(view -> confirmReplace(R.string.ocr_replace_image, this::chooseImage));
         mRecognize.setOnClickListener(view -> confirmReplace(R.string.ocr_replace_text, mController::recognize));
         mCreate.setOnClickListener(view -> createNote());
-        findViewById(R.id.ocr_ai).setOnClickListener(view -> openAiAssistant());
         mBody.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             public void onTextChanged(CharSequence s, int start, int before, int count) { updateCreate(); }
@@ -199,24 +197,6 @@ public class OcrImportActivity extends Activity implements OcrController.Listene
             SafeLog.error("OcrImportActivity", "Open imported draft failed", failure);
             Toast.makeText(this, R.string.ocr_create_error, Toast.LENGTH_LONG).show();
         }
-    }
-
-    private void openAiAssistant() {
-        String text=mBody.getText().toString();if(mController.isBusy()||text.trim().isEmpty()){return;}
-        net.micode.notes.ai.AgentSession.get(this).attachInput(mTitle.getText().toString(),text);
-        AgentUi.toggle(this);
-    }
-
-    private void openAiPreviewLegacy() {
-        if (mController.isBusy() || mBody.getText().toString().trim().isEmpty()) {
-            Toast.makeText(this, R.string.ai_input_invalid, Toast.LENGTH_LONG).show(); return;
-        }
-        AiSessionStore.Session source = new AiSessionStore.Session(mTitle.getText().toString(),
-                mBody.getText().toString(), false, 0, -1,
-                getIntent().getLongExtra(Notes.INTENT_EXTRA_FOLDER_ID, Notes.ID_ROOT_FOLDER),
-                getIntent().getIntExtra(Notes.INTENT_EXTRA_TAGS, 0));
-        startActivity(new Intent(this, AiPreviewActivity.class)
-                .putExtra(AiSessionStore.EXTRA_SESSION, AiSessionStore.put(source)));
     }
 
     @Override public void onBackPressed() {

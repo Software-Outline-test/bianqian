@@ -24,6 +24,58 @@ import java.util.List;
  * Structured trees, actual persistence/rollback, native editor interactions, and journal guards.
  */
 public class MindMapTest extends NoteFeatureTestCase {
+    public void testReadOnlyFitIncludesWholeLargeMap() {
+        MindMap large = MindMap.single("主题");
+        for (int i = 0; i < 30; i++) { large.add("root", "分支 " + i); }
+        String original = large.json();
+        onMain(() -> {
+            net.micode.notes.ui.MindMapView view = new net.micode.notes.ui.MindMapView(target);
+            view.setReadOnly(true);
+            view.setMap(large);
+            view.layout(0, 0, 320, 160);
+            view.fit();
+            float zoom = (Float) get(view, view.getClass(), "zoom");
+            float width = (Float) get(view, view.getClass(), "mapWidth");
+            float height = (Float) get(view, view.getClass(), "mapHeight");
+            assertTrue(width * zoom <= 320f);
+            assertTrue(height * zoom <= 160f);
+            assertTrue(zoom < .85f);
+            assertTrue((Float) get(view, view.getClass(), "offsetX") >= 0f);
+            assertTrue((Float) get(view, view.getClass(), "offsetY") >= 0f);
+        });
+        assertEquals(original, large.json());
+    }
+
+    public void testZoomPreservesCenterAndFitResetsViewport() {
+        onMain(() -> {
+            net.micode.notes.ui.MindMapView view = new net.micode.notes.ui.MindMapView(target);
+            view.setReadOnly(true);
+            view.setMap(map());
+            view.layout(0, 0, 640, 400);
+            view.fit();
+            float initial = (Float) get(view, view.getClass(), "zoom");
+            float left = (Float) get(view, view.getClass(), "offsetX");
+            float top = (Float) get(view, view.getClass(), "offsetY");
+            view.zoomBy(1.25f);
+            float enlarged = (Float) get(view, view.getClass(), "zoom");
+            assertTrue(enlarged > initial);
+            assertEquals((320f - left) / initial,
+                    (320f - (Float) get(view, view.getClass(), "offsetX")) / enlarged, .01f);
+            assertEquals((200f - top) / initial,
+                    (200f - (Float) get(view, view.getClass(), "offsetY")) / enlarged, .01f);
+            view.zoomBy(.8f);
+            assertEquals(initial, (Float) get(view, view.getClass(), "zoom"), .0001f);
+            view.zoomBy(Float.NaN);
+            assertEquals(initial, (Float) get(view, view.getClass(), "zoom"), .0001f);
+            view.zoomBy(100f);
+            assertEquals(2.5f, (Float) get(view, view.getClass(), "zoom"), .0001f);
+            view.fit();
+            assertEquals(initial, (Float) get(view, view.getClass(), "zoom"), .0001f);
+            assertEquals(left, (Float) get(view, view.getClass(), "offsetX"), .01f);
+            assertEquals(top, (Float) get(view, view.getClass(), "offsetY"), .01f);
+        });
+    }
+
     private MindMap map() {
         MindMap map = MindMap.single("主题");
         String a = map.add("root", "分支 A");
@@ -293,7 +345,6 @@ public class MindMapTest extends NoteFeatureTestCase {
         screenshot.recycle();
         onMain(
                 () -> {
-                    assertNull(editor.findViewById(R.id.mind_map_edit));
                     assertEquals(
                             2,
                             ((android.widget.LinearLayout)
@@ -432,24 +483,14 @@ public class MindMapTest extends NoteFeatureTestCase {
     }
 
     public void testHumanDefaultsRespectExplicitNewAndInput() {
-        assertEquals(
-                "map", net.micode.notes.ai.AgentWritePolicy.resolve("生成思维导图不要另存", true, false));
-        assertEquals(
-                "map", net.micode.notes.ai.AgentWritePolicy.resolve("生成思维导图不修改原文", true, false));
-        assertEquals(
-                "map", net.micode.notes.ai.AgentWritePolicy.resolve("重新生成思维导图替换旧导图", true, false));
-        assertEquals("new", net.micode.notes.ai.AgentWritePolicy.resolve("汇总多篇笔记", true, false));
-        assertEquals("map", net.micode.notes.ai.AgentWritePolicy.resolve("生成思维导图", true, false));
-        assertEquals(
-                "map", net.micode.notes.ai.AgentWritePolicy.resolve("把指定便签生成导图", false, false));
-        assertEquals("map", net.micode.notes.ai.AgentWritePolicy.resolve("为当前便签生成导图", true, true));
-        assertEquals("append", net.micode.notes.ai.AgentWritePolicy.resolve("提取待办", true, false));
-        assertEquals("append", net.micode.notes.ai.AgentWritePolicy.resolve("摘要", true, false));
-        assertEquals("replace", net.micode.notes.ai.AgentWritePolicy.resolve("整理笔记", true, false));
-        assertEquals("replace", net.micode.notes.ai.AgentWritePolicy.resolve("润色", true, false));
-        assertEquals("new", net.micode.notes.ai.AgentWritePolicy.resolve("生成思维导图另存", true, false));
-        assertEquals("new", net.micode.notes.ai.AgentWritePolicy.resolve("整理识别文字", true, true));
-        assertEquals("replace", net.micode.notes.ai.AgentWritePolicy.resolve("整理笔记", false, false));
+        for (String request : new String[] {"生成思维导图不要另存", "生成思维导图不修改原文",
+                "重新生成思维导图替换旧导图", "汇总多篇笔记", "生成思维导图", "提取待办",
+                "摘要", "整理笔记", "润色", "整理识别文字"}) {
+            assertEquals(request, "reply",
+                    net.micode.notes.ai.AgentWritePolicy.resolve(request, true));
+        }
+        assertEquals("new", net.micode.notes.ai.AgentWritePolicy.resolve("生成思维导图另存", true));
+        assertEquals("map", net.micode.notes.ai.AgentWritePolicy.resolve("生成思维导图保存到原便签", true));
     }
 
     public void testAppendKeepsCompletedChecklistAndCanUndo() throws Exception {

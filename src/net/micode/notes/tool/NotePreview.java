@@ -4,6 +4,14 @@ package net.micode.notes.tool;
 public final class NotePreview {
     private NotePreview() { }
 
+    /** A bounded, single-line body excerpt that never cuts a Unicode surrogate pair. */
+    public static String excerpt(String body, int limit) {
+        if (body == null || limit <= 0) { return ""; }
+        String text = body.replaceAll("[\\s\\p{Z}]+", " ").trim();
+        if (text.codePointCount(0, text.length()) <= limit) { return text; }
+        return text.substring(0, text.offsetByCodePoints(0, limit)).trim() + "\u2026";
+    }
+
     public static String title(String title, String body) {
         if (title != null && title.trim().length() > 0) {
             return title.trim();

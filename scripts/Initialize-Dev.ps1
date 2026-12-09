@@ -22,7 +22,7 @@ if (-not $SdkRoot -and (Test-Path -LiteralPath 'local.properties')) {
 if (-not $SdkRoot) { $SdkRoot = $env:ANDROID_HOME }
 if (-not $SdkRoot) { $SdkRoot = $env:ANDROID_SDK_ROOT }
 if (-not $SdkRoot -and $env:LOCALAPPDATA) { $SdkRoot = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
-if (-not $SdkRoot -or -not (Test-Path -LiteralPath $SdkRoot)) { throw 'Install Android Studio/SDK first, or pass -SdkRoot. See doc/团队开发与首次运行.md.' }
+if (-not $SdkRoot -or -not (Test-Path -LiteralPath $SdkRoot)) { throw 'Install Android Studio/SDK first, or pass -SdkRoot. See server/README.md.' }
 $SdkRoot = (Resolve-Path -LiteralPath $SdkRoot).Path
 if (-not $JavaHome) {
     $taskCandidates = @($env:JAVA_HOME, (Join-Path ${env:ProgramFiles} 'Android\Android Studio\jbr'))

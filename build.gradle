@@ -47,10 +47,10 @@ android {
             java.srcDirs = ['tests']
             manifest.srcFile 'tests/AndroidManifest.xml'
         }
-        // Optional, local-only certificate resources for the dedicated test emulator.
-        // Release builds never use this overlay. No credential is packaged here.
-        if (project.hasProperty('notesLocalAiRes')) {
-            debug.res.srcDir(file(project.property('notesLocalAiRes')))
+        // Use the local test certificate for IDE runs too, when the launcher has prepared it.
+        def localAiResources = file(findProperty('notesLocalAiRes') ?: 'work/local-ai/res')
+        if (localAiResources.isDirectory()) {
+            debug.res.srcDir(localAiResources)
         }
     }
 

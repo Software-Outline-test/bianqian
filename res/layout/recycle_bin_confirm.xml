@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_trash_dialog"
+    android:padding="20dp">
+
+    <!-- This page uses framework TextView; android:drawableStart is supported by minSdk 23. -->
+    <TextView
+        android:id="@+id/recycle_confirm_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:drawableStart="@drawable/trash_warning_badge"
+        tools:ignore="UseCompatTextViewDrawableXml"
+        android:drawablePadding="12dp"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:textColor="#513F31" />
+
+    <TextView
+        android:id="@+id/recycle_confirm_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="28dp"
+        android:textSize="14sp"
+        android:lineSpacingExtra="3dp"
+        android:textColor="#7D6B5A" />
+
+    <LinearLayout
+        style="?android:attr/buttonBarStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/recycle_confirm_cancel"
+            style="@style/TrashCancelButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:text="@android:string/cancel" />
+        <Button
+            android:id="@+id/recycle_confirm_delete"
+            style="@style/TrashConfirmDeleteButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/recycle_delete_one" />
+    </LinearLayout>
+</LinearLayout>
