@@ -1,5 +1,7 @@
 # Bug 修复记录
 
+> 目录说明：2026年12月10日工程入口迁至 `src`，本文源码路径已同步调整；历史测试结论仍对应原阶段，当前运行方式见[项目介绍与运行说明](../../README.md)。
+
 ## 2026-11-24：同步通知无法使用当前 Android SDK 编译
 
 - **现象**：编译 `GTaskASyncTask.java` 时提示 `Notification.setLatestEventInfo(...)` 不存在。

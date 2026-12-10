@@ -1,5 +1,7 @@
 # 第二轮 Bug 修复记录
 
+> 目录说明：2026年12月10日工程入口迁至 `src`，本文源码路径已同步调整；历史测试结论仍对应原阶段，当前运行方式见[项目介绍与运行说明](../../README.md)。
+
 ## 维护范围
 
 - 日期为 2026 年 12 月 1 日。
@@ -91,7 +93,7 @@ onResume() 无条件将当前正文记录为“最后保存正文”。如果后
 
 ## 自动化测试情况
 
-测试源码为 tests/net/micode/notes/FailureRegressionTest.java，使用 Android 内置 JUnit 3 仪器化测试设施与 MockContentResolver，将实际 NotesProvider 和 SQLite 数据库连接到独立的重命名测试库。编辑页测试启动实际 NoteEditActivity 并调用相应事件处理和生命周期方法。
+测试源码为 src/tests/net/micode/notes/FailureRegressionTest.java，使用 Android 内置 JUnit 3 仪器化测试设施与 MockContentResolver，将实际 NotesProvider 和 SQLite 数据库连接到独立的重命名测试库。编辑页测试启动实际 NoteEditActivity 并调用相应事件处理和生命周期方法。
 
 | 序号 | 自动化测试内容 | 最终结果 |
 | --- | --- | --- |
@@ -130,7 +132,7 @@ git diff --check
 测试构建需要配置 Android 测试源码路径和内置测试库。本机已在本地 build.gradle 配置以下项目，构建配置仍通过本地 Git 排除规则保留。
 
 - defaultConfig.testInstrumentationRunner 为 android.test.InstrumentationTestRunner。
-- sourceSets.androidTest.java.srcDirs 为 tests，manifest 为 tests/AndroidManifest.xml。
+- sourceSets.androidTest.java.srcDirs 为 tests，manifest 为 src/tests/AndroidManifest.xml。
 - androidTestCompileOnly 引入所用 SDK 平台 optional 目录的 android.test.base.jar、android.test.runner.jar 和 android.test.mock.jar。
 
 连接 Android 14 模拟器后，使用下列命令安装与执行。bypass 参数用于在该测试环境安装 targetSdk 22 的历史应用。

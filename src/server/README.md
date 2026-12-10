@@ -1,8 +1,8 @@
 # 便签 AI 网关
 
-本目录是 Android 客户端的配套服务。当前客户端使用 `POST /v1/agent/step` 和已鉴权的 `GET /v1/models`；`POST /v1/notes/transform` 保留为服务端兼容接口。支持智能整理、摘要、格式整理、待办提取及 DeepSeek 动态模型列表；没有内置模型密钥或伪装成模型结果的演示接口。
+本目录位于仓库的 `src/server`，是 Android 客户端的配套服务。以下安装与启动命令在此目录执行。当前客户端使用 `POST /v1/agent/step` 和已鉴权的 `GET /v1/models`；`POST /v1/notes/transform` 保留为服务端兼容接口。支持智能整理、摘要、格式整理、待办提取及 DeepSeek 动态模型列表；没有内置模型密钥或伪装成模型结果的演示接口。
 
-其他成员先完成初始化、填好自己的API Key后，模拟器测试可以双击项目根目录 `启动AI测试.cmd`。该工具创建本机 HTTPS 调试环境并自动配置专用模拟器，无需手动填写手机端设置。操作步骤见 [项目结构与代码清理说明](../doc/项目结构与代码清理说明.md)；通用服务器部署继续按下文执行。
+其他成员先完成初始化、填好自己的API Key后，模拟器测试可以双击工程目录 `src` 下的 `启动AI测试.cmd`。该工具创建本机 HTTPS 调试环境并自动配置专用模拟器，无需手动填写手机端设置。操作步骤见 [项目介绍与运行说明](../../README.md)；通用服务器部署继续按下文执行。
 
 ## 1. 安装与启动
 
@@ -13,7 +13,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --index-url https://pypi.org/simple -r requirements-dev.txt
 ```
 
-团队成员首次拉取请先按 [项目结构与代码清理说明](../doc/项目结构与代码清理说明.md) 初始化，会创建被Git忽略的各自`server/.env`并生成随机网关凭证。在其中填入：
+团队成员首次拉取请先按 [项目介绍与运行说明](../../README.md) 初始化，会创建被Git忽略的各自`src/server/.env`并生成随机网关凭证。在其中填入：
 
 ```dotenv
 AI_MODEL_API_KEY=你的DeepSeek_API_Key
@@ -21,7 +21,7 @@ AI_MODEL_API_KEY=你的DeepSeek_API_Key
 
 其他 DeepSeek 接口地址已填好；`AI_MODEL_NAME` 留空时，从接口返回的文字模型中自动选择默认项。`AI_GATEWAY_TOKEN` 已为本机随机生成，作为客户端访问网关的个人凭证；它与 DeepSeek API Key 是两个不同的值。不要把任一凭证提交或粘贴到聊天中。
 
-直接启动，网关会定位并读取 `server/.env`，不依赖启动目录：
+直接启动，网关会定位并读取 `src/server/.env`，不依赖启动目录：
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
@@ -110,7 +110,7 @@ $env:AI_OUTPUT_TOKENS = '4096'
 
 服务器注入当前白名单工具定义，覆盖查询、文字／导图、参考方案、属性、待办单项、附件解除关联、可恢复删除与恢复、文件夹列表及分步选项。实际读写和原文修改授权由 Android 的受限工具控制；服务器无设备数据库访问权。提问必须独占一次回复，暂停后等待真实用户选择，不能模拟答案。每个步骤最多调用供应商一次，不自动重试。普通工具任务每次自动推进至多执行8步，因此每日请求限制按规划步骤计数，不能当作对话轮数。回退重选会产生新的规划请求。
 
-原 `/v1/notes/transform` 的最多一次重试保持原规则，两条接口均已删除累计token预算。工具参数按Schema校验，笔记内容视为数据；功能边界和设备端版本冲突保护见 `doc/项目结构与代码清理说明.md`。模型目录没有工具能力声明时不会虚构支持保证；实际不支持工具协议的模型返回失败。
+原 `/v1/notes/transform` 的最多一次重试保持原规则，两条接口均已删除累计token预算。工具参数按Schema校验，笔记内容视为数据；功能边界和设备端版本冲突保护见 `README.md`。模型目录没有工具能力声明时不会虚构支持保证；实际不支持工具协议的模型返回失败。
 
 ## 5. 自动化验证与真实效果评测
 

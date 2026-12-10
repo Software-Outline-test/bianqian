@@ -1,10 +1,11 @@
 ﻿param([string]$Serial = 'emulator-5554')
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
-$taskLocal = Join-Path $taskRoot 'work\local-ai'
+$taskRepoRoot = Split-Path -Parent $taskRoot
+$taskLocal = Join-Path $taskRepoRoot 'work\local-ai'
 $taskTls = Join-Path $taskLocal 'tls'
 $taskSupervisor = Get-ScheduledTask -TaskName 'MiNotes-Local-AI' -ErrorAction SilentlyContinue
-if ($taskSupervisor -and ($taskSupervisor.Actions.Arguments -like ('*' + $taskRoot.Replace('\','/') + '/work/local-ai/keep_gateway.py*'))) {
+if ($taskSupervisor -and ($taskSupervisor.Actions.Arguments -like ('*' + $taskRepoRoot.Replace('\','/') + '/work/local-ai/keep_gateway.py*'))) {
     Stop-ScheduledTask -TaskName 'MiNotes-Local-AI'
 }
 $taskPidFile = Join-Path $taskLocal 'server.pid'

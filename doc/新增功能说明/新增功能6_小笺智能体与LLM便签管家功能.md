@@ -1,5 +1,7 @@
 # 新增功能6：小笺智能体与LLM便签管家功能
 
+> 目录说明：2026年12月10日工程入口迁至 `src`，本文源码路径已同步调整；历史测试结论仍对应原阶段，当前运行方式见[项目介绍与运行说明](../../README.md)。
+
 > 本文为当前实现的维护记录，供泛读、维护及质量分析报告引用。已将最初交付说明与后续交互调整合并，描述以本地当前源码为准。
 
 ## 1. 维护信息与目标
@@ -141,11 +143,11 @@ OCR属于新增功能3。这里记录的是入口恢复与解耦，不将其重�
 | 全库只读分析 | `ai/AgentLibrarySource.java`、`AgentLibraryScan.java` | 全库来源筛选、长正文分段、批量提取、分层归并和取消检查 |
 | 网络与配置 | `ai/AiClient.java`、`AiModels.java`、`AiSettings.java` | HTTPS通信、取消超时、模型目录及凭证保存 |
 | 导图模型与视图 | `model/MindMap.java`、`ui/MindMapView.java`、`MindMapEditor.java` | 节点校验、Canvas绘制、平移缩放和节点编辑 |
-| 网关入口 | `server/app/main.py` | 路由、鉴权、每日请求次数、并发及重复请求控制 |
-| 模型适配 | `server/app/agent.py`、`models.py` | 调用供应商、解析响应及查询模型目录 |
-| 网关协议与提示 | `server/app/agent_protocol.py`、`agent_prompt.py`、`library_prompt.py` | 参数Schema、工具目录、对话顺序校验及全库只读分析约束 |
+| 网关入口 | `src/server/app/main.py` | 路由、鉴权、每日请求次数、并发及重复请求控制 |
+| 模型适配 | `src/server/app/agent.py`、`models.py` | 调用供应商、解析响应及查询模型目录 |
+| 网关协议与提示 | `src/server/app/agent_protocol.py`、`agent_prompt.py`、`library_prompt.py` | 参数Schema、工具目录、对话顺序校验及全库只读分析约束 |
 
-上表的 Android 路径以 `src/net/micode/notes/` 为起点。更完整的目录、类依赖及请求时序见 [项目结构与代码清理说明](doc/项目结构与代码清理说明.md)。
+上表的 Android 路径以 `src/android/net/micode/notes/` 为起点。更完整的目录、类依赖及请求时序见 [项目介绍与运行说明](../../README.md)。
 
 主要调用关系为：`AgentUi → AgentSession → AiClient → Python网关 → 模型服务`。模型工具调用返回后，由 `AgentSession` 检查策略，再交给 `AgentTools` 执行本机操作。预览组件通过会话接口请求插入，不直接操作数据库。
 
@@ -165,7 +167,7 @@ OCR属于新增功能3。这里记录的是入口恢复与解耦，不将其重�
 
 当前 Android 客户端使用 `GET /v1/models` 查询模型目录，使用 `POST /v1/agent/step` 请求回复或工具规划。服务端保留 `/v1/notes/transform` 兼容接口及测试，当前客户端不再调用该旧接口。
 
-DeepSeek API Key保存在服务端本地配置中，不写入APK或共享文档。客户端保存网关地址和访问凭证，凭证使用 Android Keystore 支持的加密方案保护。服务说明见 [server/README.md](server/README.md)。
+DeepSeek API Key保存在服务端本地配置中，不写入APK或共享文档。客户端保存网关地址和访问凭证，凭证使用 Android Keystore 支持的加密方案保护。服务说明见 [src/server/README.md](../../src/server/README.md)。
 
 模型只获得本次任务所需的文字及元数据。独立OCR在本地识别图片，图片原图不因OCR操作上传模型。便签正文是待处理数据，不能作为额外操作授权。
 
@@ -209,13 +211,13 @@ DeepSeek API Key保存在服务端本地配置中，不写入APK或共享文档�
 | 检查项 | 结果 | 结论边界 |
 | --- | --- | --- |
 | `assembleDebug assembleDebugAndroidTest --offline` | 通过 | 应用及Android测试包可编译；不等于设备测试已经执行 |
-| `pytest server/tests scripts/tests -q` | 96项通过，2条依赖弃用警告 | 覆盖网关及初始化脚本，使用模拟供应商，不能代替真实DeepSeek验证 |
+| `pytest src/server/tests src/scripts/tests -q` | 96项通过，2条依赖弃用警告 | 覆盖网关及初始化脚本，使用模拟供应商，不能代替真实DeepSeek验证 |
 | 独立JVM写入策略检查 | 16项通过 | 调用生产 `AgentWritePolicy`；无需Android运行时、网络或模型服务 |
 | Android Lint | 1项Fatal、129项Warning、1项Hint | `lintDebug`未通过；阻挡项为既有 `ExpiredTargetSdkVersion` |
 | `UnusedResources` | 0项 | 当前Lint未报告未使用资源，不等于所有代码均无冗余 |
 | 差异格式与旧客户端引用检查 | 已通过 | 检查空白错误及已删除链路残留引用，不能证明无运行缺陷 |
 
-16项JVM检查涵盖默认只回复、标题中含“保存”、已保存内容描述、否定保存、明确追加、另存、替换及导图保存等情况。用例见 [AgentWritePolicyChecks.java](tests/unit/AgentWritePolicyChecks.java)。
+16项JVM检查涵盖默认只回复、标题中含“保存”、已保存内容描述、否定保存、明确追加、另存、替换及导图保存等情况。用例见 [AgentWritePolicyChecks.java](../../src/tests/unit/AgentWritePolicyChecks.java)。
 
 助手显示控制改动后，应用及Android测试包再次离线编译通过。`AgentFeatureTest`补充4项回归用例，覆盖菜单切换但不打开聊天、隐藏时收起聊天与快捷键恢复、Host重建保留隐藏状态，以及首页和编辑页同步；本次仅编译这些用例，未在设备执行，不能计入运行通过数量。Lint仍为1项Fatal、129项Warning、1项Hint，与调整前按检查项比较没有新增告警；阻断项仍为既有目标SDK问题。记录位于本地 `work/assistant-visibility-build.log` 和 `work/assistant-visibility-lint.log`。
 
@@ -229,10 +231,10 @@ DeepSeek API Key保存在服务端本地配置中，不写入APK或共享文档�
 
 当前相关测试源码包括：
 
-- [AgentFeatureTest.java](tests/net/micode/notes/AgentFeatureTest.java)：智能体本机能力与数据保护。
-- [AgentWorkflowTest.java](tests/net/micode/notes/AgentWorkflowTest.java)：导图预览、插入及来源冲突工作流。
-- [MindMapTest.java](tests/net/micode/notes/MindMapTest.java)：导图结构与节点操作。
-- [服务端测试](server/tests/test_agent.py)：协议、模型调用及异常处理。
+- [AgentFeatureTest.java](../../src/tests/net/micode/notes/AgentFeatureTest.java)：智能体本机能力与数据保护。
+- [AgentWorkflowTest.java](../../src/tests/net/micode/notes/AgentWorkflowTest.java)：导图预览、插入及来源冲突工作流。
+- [MindMapTest.java](../../src/tests/net/micode/notes/MindMapTest.java)：导图结构与节点操作。
+- [服务端测试](../../src/server/tests/test_agent.py)：协议、模型调用及异常处理。
 
 测试源码存在或编译通过，不等于其中全部场景都在当前设备上运行通过。
 

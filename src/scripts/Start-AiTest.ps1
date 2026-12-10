@@ -15,28 +15,29 @@ if ($LocalDevice) {
     throw 'Pass a dedicated Android emulator serial, or opt in with -LocalDevice.'
 }
 $taskRoot = Split-Path -Parent $PSScriptRoot
-$taskLocal = Join-Path $taskRoot 'work\local-ai'
+$taskRepoRoot = Split-Path -Parent $taskRoot
+$taskLocal = Join-Path $taskRepoRoot 'work\local-ai'
 $taskTls = Join-Path $taskLocal 'tls'
 $taskRes = Join-Path $taskLocal 'res'
 New-Item -ItemType Directory -Path $taskTls,(Join-Path $taskRes 'raw'),(Join-Path $taskRes 'xml') -Force | Out-Null
 Set-Location -LiteralPath $taskRoot
 $taskSupervisor = Get-ScheduledTask -TaskName 'MiNotes-Local-AI' -ErrorAction SilentlyContinue
-$taskResumeSupervisor = $taskSupervisor -and ($taskSupervisor.Actions.Arguments -like ('*' + $taskRoot.Replace('\','/') + '/work/local-ai/keep_gateway.py*'))
+$taskResumeSupervisor = $taskSupervisor -and ($taskSupervisor.Actions.Arguments -like ('*' + $taskRepoRoot.Replace('\','/') + '/work/local-ai/keep_gateway.py*'))
 if ($taskResumeSupervisor) { Stop-ScheduledTask -TaskName 'MiNotes-Local-AI' }
 trap {
     if ($taskResumeSupervisor) { Start-ScheduledTask -TaskName 'MiNotes-Local-AI' }
     throw
 }
 
-$taskEnvironmentFile = Join-Path $taskRoot 'work\dev-environment.json'
+$taskEnvironmentFile = Join-Path $taskRepoRoot 'work\dev-environment.json'
 if (Test-Path -LiteralPath $taskEnvironmentFile) {
     $taskSavedEnvironment = Get-Content -LiteralPath $taskEnvironmentFile -Raw | ConvertFrom-Json
     if (-not $SdkRoot) { $SdkRoot = $taskSavedEnvironment.sdkRoot }
     if (-not $JavaHome) { $JavaHome = $taskSavedEnvironment.javaHome }
 }
 
-if (-not (Test-Path -LiteralPath 'server\.env') -or -not (Test-Path -LiteralPath 'work\ai-venv\Scripts\python.exe') -or
-    (-not $LocalDevice -and -not (Test-Path -LiteralPath 'work\avds\NotesAiTest.ini'))) {
+if (-not (Test-Path -LiteralPath 'server\.env') -or -not (Test-Path -LiteralPath '..\work\ai-venv\Scripts\python.exe') -or
+    (-not $LocalDevice -and -not (Test-Path -LiteralPath '..\work\avds\NotesAiTest.ini'))) {
     & (Join-Path $PSScriptRoot 'Initialize-Dev.ps1') -SdkRoot $SdkRoot -JavaHome $JavaHome -SkipEmulator:$LocalDevice
 }
 if (Test-Path -LiteralPath $taskEnvironmentFile) {
@@ -72,10 +73,10 @@ if (-not $JavaHome) {
 if (-not $JavaHome) { throw 'Pass -JavaHome pointing to a JDK 21 installation.' }
 $env:JAVA_HOME = $JavaHome
 $env:ANDROID_SDK_ROOT = $SdkRoot
-$env:ANDROID_AVD_HOME = Join-Path $taskRoot 'work\avds'
-$taskPython = Join-Path $taskRoot 'work\ai-venv\Scripts\python.exe'
+$env:ANDROID_AVD_HOME = Join-Path $taskRepoRoot 'work\avds'
+$taskPython = Join-Path $taskRepoRoot 'work\ai-venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $taskPython)) {
-    & python -m venv (Join-Path $taskRoot 'work\ai-venv')
+    & python -m venv (Join-Path $taskRepoRoot 'work\ai-venv')
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the Python environment.' }
 }
 $taskPreviousPreference = $ErrorActionPreference
@@ -145,7 +146,7 @@ if (-not $NoBuild) {
         if (-not (Test-Path -LiteralPath $taskFile)) { throw ('Missing checked-in build file: ' + $taskFile) }
     }
     $taskGradle = Join-Path $taskRoot 'gradlew.bat'
-    if (-not (Test-Path -LiteralPath $taskGradle)) { throw 'The checked-in Gradle Wrapper is missing; pull the complete MEQ_action branch.' }
+    if (-not (Test-Path -LiteralPath $taskGradle)) { throw 'The checked-in Gradle Wrapper is missing; pull the complete project source directory.' }
     $taskPreviousPreference = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
@@ -179,9 +180,9 @@ if (-not $LocalDevice) {
 & $taskAdb -s $Serial reverse tcp:8765 tcp:8765
 if ($LASTEXITCODE -ne 0) { throw 'Could not connect the emulator to the local gateway.' }
 if (-not $LocalDevice) { & $taskAdb -s $Serial shell cmd alarm set-timezone Asia/Shanghai }
-& $taskAdb -s $Serial install -r --bypass-low-target-sdk-block build\outputs\apk\debug\MiNotes-debug.apk
+& $taskAdb -s $Serial install -r --bypass-low-target-sdk-block ..\build\outputs\apk\debug\MiNotes-debug.apk
 if ($LASTEXITCODE -ne 0) { throw 'App install failed.' }
-& $taskAdb -s $Serial install -r --bypass-low-target-sdk-block build\outputs\apk\androidTest\debug\MiNotes-debug-androidTest.apk
+& $taskAdb -s $Serial install -r --bypass-low-target-sdk-block ..\build\outputs\apk\androidTest\debug\MiNotes-debug-androidTest.apk
 if ($LASTEXITCODE -ne 0) { throw 'Test helper install failed.' }
 if (-not $LocalDevice) {
     foreach ($taskPermission in @('android.permission.READ_CONTACTS','android.permission.GET_ACCOUNTS','android.permission.POST_NOTIFICATIONS')) {

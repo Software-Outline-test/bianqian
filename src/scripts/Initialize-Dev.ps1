@@ -8,8 +8,9 @@
 )
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
+$taskRepoRoot = Split-Path -Parent $taskRoot
 Set-Location -LiteralPath $taskRoot
-$taskEnvironmentFile = Join-Path $taskRoot 'work\dev-environment.json'
+$taskEnvironmentFile = Join-Path $taskRepoRoot 'work\dev-environment.json'
 if (Test-Path -LiteralPath $taskEnvironmentFile) {
     $taskSavedEnvironment = Get-Content -LiteralPath $taskEnvironmentFile -Raw | ConvertFrom-Json
     if (-not $SdkRoot) { $SdkRoot = $taskSavedEnvironment.sdkRoot }
@@ -36,7 +37,7 @@ if (-not $JavaHome -or -not (Test-Path -LiteralPath (Join-Path $JavaHome 'bin\ja
 if (-not (Select-String -LiteralPath (Join-Path $JavaHome 'release') -Pattern '^JAVA_VERSION="21\.')) { throw 'This checkout requires JDK 21.' }
 $env:JAVA_HOME = $JavaHome
 $env:ANDROID_SDK_ROOT = $SdkRoot
-$taskLocal = Join-Path $taskRoot 'work\local-ai'
+$taskLocal = Join-Path $taskRepoRoot 'work\local-ai'
 New-Item -ItemType Directory -Path $taskLocal -Force | Out-Null
 [System.IO.File]::WriteAllText($taskEnvironmentFile, (@{ sdkRoot=$SdkRoot; javaHome=$JavaHome } | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
 $taskSdkManager = Join-Path $SdkRoot 'cmdline-tools\latest\bin\sdkmanager.bat'
@@ -59,7 +60,7 @@ if ($taskMissing.Count -gt 0) {
 }
 $taskProperties = 'sdk.dir=' + $SdkRoot.Replace('\','/') + "`n"
 if (-not (Test-Path -LiteralPath 'local.properties')) { [System.IO.File]::WriteAllText((Join-Path $taskRoot 'local.properties'), $taskProperties, [System.Text.UTF8Encoding]::new($false)) }
-$taskVenv = Join-Path $taskRoot 'work\ai-venv'
+$taskVenv = Join-Path $taskRepoRoot 'work\ai-venv'
 $taskPython = Join-Path $taskVenv 'Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $taskPython)) {
     & $Python -c 'import sys; assert sys.version_info >= (3,12)'
@@ -75,7 +76,7 @@ if ($GradleZip) { & $taskPython scripts\bootstrap_gradle.py --zip $GradleZip }
 else { & $taskPython scripts\bootstrap_gradle.py }
 if ($LASTEXITCODE -ne 0) { throw 'Gradle setup failed. Check network access or pass -GradleZip with the official 9.3.1 binary zip.' }
 if (-not $SkipEmulator) {
-    $env:ANDROID_AVD_HOME = Join-Path $taskRoot 'work\avds'
+    $env:ANDROID_AVD_HOME = Join-Path $taskRepoRoot 'work\avds'
     New-Item -ItemType Directory -Path $env:ANDROID_AVD_HOME -Force | Out-Null
     $taskAvdIni = Join-Path $env:ANDROID_AVD_HOME 'NotesAiTest.ini'
     if (-not (Test-Path -LiteralPath $taskAvdIni)) {

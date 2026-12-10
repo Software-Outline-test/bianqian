@@ -15,6 +15,15 @@ project.properties
 /build/
 /work/
 /local.properties
+/src/local.properties
+/src/.idea/
+/src/*.iml
+/src/.gradle/
+/src/build/
+/src/work/
+
+# Legacy local gateway entry retained for an already-running process
+/server/
 /.env
 /.env.*
 *.apk
@@ -38,7 +47,7 @@ project.properties
 **/.mypy_cache/
 **/.ruff_cache/
 *.py[cod]
-/server/evaluation-report*.json
+/src/server/evaluation-report*.json
 
 # Local TLS identities and credentials
 *.pem

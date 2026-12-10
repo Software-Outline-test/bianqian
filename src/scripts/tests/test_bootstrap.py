@@ -52,12 +52,13 @@ class BootstrapTest(unittest.TestCase):
 
     def test_wrong_gradle_archive_is_rejected_before_extraction(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory) / "src"
+            root.mkdir()
             archive = root / "invalid.zip"
             archive.write_bytes(b"synthetic wrong archive")
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 gradle.bootstrap(root, archive)
-            self.assertFalse((root / "work/tools/gradle-9.3.1").exists())
+            self.assertFalse((root.parent / "work/tools/gradle-9.3.1").exists())
 
     def test_wrapper_checksum_matches_bootstrap(self):
         properties = (SCRIPTS.parent / "gradle/wrapper/gradle-wrapper.properties").read_text()

@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application' version '9.1.0'
 }
 
+// Keep generated output in the ignored repository-level build directory.
+layout.buildDirectory.set(file('../build'))
+
 // Generate an AGP-compatible manifest while preserving the legacy source manifest.
 def localManifestFile = layout.buildDirectory.file('generated/localManifest/AndroidManifest.xml')
 def prepareLocalManifest = tasks.register('prepareLocalManifest') {
@@ -40,15 +43,15 @@ android {
     sourceSets {
         main {
             manifest.srcFile localManifestFile
-            java.srcDirs = ['src']
-            res.srcDirs = ['res']
+            java.srcDirs = ['android']
+            res.srcDirs = ['../res']
         }
         androidTest {
             java.srcDirs = ['tests']
             manifest.srcFile 'tests/AndroidManifest.xml'
         }
         // Use the local test certificate for IDE runs too, when the launcher has prepared it.
-        def localAiResources = file(findProperty('notesLocalAiRes') ?: 'work/local-ai/res')
+        def localAiResources = file(findProperty('notesLocalAiRes') ?: '../work/local-ai/res')
         if (localAiResources.isDirectory()) {
             debug.res.srcDir(localAiResources)
         }
