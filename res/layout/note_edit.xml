@@ -101,6 +101,7 @@
                     android:layout_width="fill_parent"
                     android:layout_height="fill_parent">
 
+                    <!-- 普通文本编辑器和清单容器共享滚动区域，由编辑页切换显示。 -->
                     <net.micode.notes.ui.NoteEditText
                         android:id="@+id/note_edit_view"
                         android:layout_width="fill_parent"
@@ -113,6 +114,7 @@
                         android:textAppearance="@style/TextAppearancePrimaryItem"
                         android:lineSpacingMultiplier="1.2" />
 
+                    <!-- 清单容器从正文动态创建 note_edit_list_item，布局中不预先定义条目。 -->
                     <LinearLayout
                         android:id="@+id/note_edit_list"
                         android:layout_width="fill_parent"

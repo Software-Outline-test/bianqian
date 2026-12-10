@@ -28,6 +28,11 @@ import net.micode.notes.data.Notes.DataConstants;
 import net.micode.notes.data.Notes.NoteColumns;
 
 
+/**
+ * 建立并升级 SQLite 数据库。
+ * note 表以 type 区分便签和文件夹，parent_id 表示所在文件夹。
+ * data 表以 note_id 关联便签，以 MIME 类型区分正文和通话记录。触发器负责维护摘要、文件夹计数和关联记录。
+ */
 public class NotesDatabaseHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "note.db";
 
@@ -133,6 +138,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         "  AND " + NoteColumns.NOTES_COUNT + ">0;" +
         " END";
 
+    // 以下三个触发器维护 note.snippet，列表和搜索直接读取该字段。
     /**
      * Update note's content when insert data with type {@link DataConstants#NOTE}
      */
@@ -175,6 +181,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
     /**
      * Delete datas belong to note which has been deleted
      */
+    // 实际删除便签行时按旧行 ID 清理关联数据，其中包括正文和通话信息。
     private static final String NOTE_DELETE_DATA_ON_DELETE_TRIGGER =
         "CREATE TRIGGER delete_data_on_delete " +
         " AFTER DELETE ON " + TABLE.NOTE +
@@ -186,6 +193,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
     /**
      * Delete notes belong to folder which has been deleted
      */
+    // 删除目录行后按旧 ID 找到并删除直接子记录，调用方只需提交目录本身的 ID。
     private static final String FOLDER_DELETE_NOTES_ON_DELETE_TRIGGER =
         "CREATE TRIGGER folder_delete_notes_on_delete " +
         " AFTER DELETE ON " + TABLE.NOTE +
@@ -196,6 +204,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
 
     /**
      * Move notes belong to folder which has been moved to trash folder
+     * 子便签的 parent_id 一并改为回收站 ID，供同步流程逐条处理删除。
      */
     private static final String FOLDER_MOVE_NOTES_ON_TRASH_TRIGGER =
         "CREATE TRIGGER folder_move_notes_on_trash " +
@@ -218,6 +227,10 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         Log.d(TAG, "note table has been created");
     }
 
+    /**
+     * 记录换文件夹时，触发器分别按旧 parent_id 和新 parent_id 调整两边的计数。
+     * 删除与移入回收站也由此处安装的触发器处理关联记录。
+     */
     private void reCreateNoteTableTriggers(SQLiteDatabase db) {
         db.execSQL("DROP TRIGGER IF EXISTS increase_folder_count_on_update");
         db.execSQL("DROP TRIGGER IF EXISTS decrease_folder_count_on_update");
@@ -236,6 +249,9 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         db.execSQL(FOLDER_MOVE_NOTES_ON_TRASH_TRIGGER);
     }
 
+    /**
+     * 根目录、临时目录、通话记录和回收站使用固定 ID，供查询和同步逻辑识别。
+     */
     private void createSystemFolder(SQLiteDatabase db) {
         ContentValues values = new ContentValues();
 
@@ -301,6 +317,9 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         createDataTable(db);
     }
 
+    // 新增持久化字段需要同时更新新库的建表语句和旧库的迁移路径。
+    // 便签级字段放在 note，关联正文或通话数据的字段放在 data。
+    // 为旧行设计默认值后，还要核对相关游标投影、触发器和同步的 JSON 转换。
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         for (int version = oldVersion; version < newVersion; version++) {
@@ -323,6 +342,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         db.execSQL(CREATE_DATA_NOTE_ID_INDEX_SQL);
     }
 
+    // 这个历史迁移会重新建表。新增迁移时要按需要保留已有记录。
     private void upgradeToV2(SQLiteDatabase db) {
         if (!hasTable(db, TABLE.NOTE)) {
             createNoteTable(db);
@@ -373,6 +393,7 @@ public class NotesDatabaseHelper extends SQLiteOpenHelper {
         db.insertWithOnConflict(TABLE.NOTE, null, values, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
+    // 已有便签的 VERSION 从 0 开始，和全新数据库的建表默认值一致。
     private void upgradeToV4(SQLiteDatabase db) {
         ensureColumn(db, TABLE.NOTE, NoteColumns.VERSION, "INTEGER NOT NULL DEFAULT 0");
     }

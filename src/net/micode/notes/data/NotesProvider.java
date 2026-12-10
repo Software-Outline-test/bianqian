@@ -42,6 +42,11 @@ import net.micode.notes.data.NotesDatabaseHelper.TABLE;
 import java.util.ArrayList;
 
 
+/**
+ * 将便签 URI 路由到 SQLite。
+ * note 和 data URI 分别访问便签级记录和关联数据，附带 ID 的 URI 可查单行。
+ * 查询结果的游标注册了对应 URI，供调用者观察变更。
+ */
 public class NotesProvider extends ContentProvider {
     private static final UriMatcher mMatcher;
 
@@ -64,6 +69,7 @@ public class NotesProvider extends ContentProvider {
         mMatcher.addURI(Notes.AUTHORITY, "data", URI_DATA);
         mMatcher.addURI(Notes.AUTHORITY, "data/#", URI_DATA_ITEM);
         mMatcher.addURI(Notes.AUTHORITY, "search", URI_SEARCH);
+        // 系统建议请求可以带关键词路径段。普通 search 路径则通过 pattern 参数传词。
         mMatcher.addURI(Notes.AUTHORITY, SearchManager.SUGGEST_URI_PATH_QUERY, URI_SEARCH_SUGGEST);
         mMatcher.addURI(Notes.AUTHORITY, SearchManager.SUGGEST_URI_PATH_QUERY + "/*", URI_SEARCH_SUGGEST);
     }
@@ -72,6 +78,8 @@ public class NotesProvider extends ContentProvider {
      * x'0A' represents the '\n' character in sqlite. For title and content in the search result,
      * we will trim '\n' and white space in order to show more information.
      */
+    // 结果包含 SearchManager 约定的文本、图标、打开动作和额外数据列。
+    // 额外数据是便签 ID，进入编辑页时会出现在 SearchManager.EXTRA_DATA_KEY。
     private static final String NOTES_SEARCH_PROJECTION = NoteColumns.ID + ","
         + NoteColumns.ID + " AS " + SearchManager.SUGGEST_COLUMN_INTENT_EXTRA_DATA + ","
         + "TRIM(REPLACE(" + NoteColumns.SNIPPET + ", x'0A','')) AS " + SearchManager.SUGGEST_COLUMN_TEXT_1 + ","
@@ -80,6 +88,7 @@ public class NotesProvider extends ContentProvider {
         + "'" + Intent.ACTION_VIEW + "' AS " + SearchManager.SUGGEST_COLUMN_INTENT_ACTION + ","
         + "'" + Notes.TextNote.CONTENT_TYPE + "' AS " + SearchManager.SUGGEST_COLUMN_INTENT_DATA;
 
+    // 搜索只匹配便签行的摘要字段，并排除回收站。正文变更由数据库触发器同步到摘要。
     private static String NOTES_SNIPPET_SEARCH_QUERY = "SELECT " + NOTES_SEARCH_PROJECTION
         + " FROM " + TABLE.NOTE
         + " WHERE " + NoteColumns.SNIPPET + " LIKE ? ESCAPE '\\'"
@@ -133,6 +142,7 @@ public class NotesProvider extends ContentProvider {
                 break;
             case URI_SEARCH:
             case URI_SEARCH_SUGGEST:
+                // 两种搜索入口提供关键词的方式不同，最终共用按 note.snippet 匹配的查询。
                 if (sortOrder != null || projection != null) {
                     throw new IllegalArgumentException(
                             "do not specify sortOrder, selection, selectionArgs, or projection" + "with this query");
@@ -203,6 +213,7 @@ public class NotesProvider extends ContentProvider {
                     ContentUris.withAppendedId(Notes.CONTENT_DATA_URI, dataId), null);
         }
 
+        // 插入用集合 URI，返回追加了新记录 ID 的 URI，供调用者保存后续更新所需的行 ID。
         return ContentUris.withAppendedId(uri, insertedId);
     }
 
@@ -244,6 +255,7 @@ public class NotesProvider extends ContentProvider {
                 throw new IllegalArgumentException("Unknown URI " + uri);
         }
         if (count > 0) {
+            // 删除正文也可能修改 note 表摘要，所以通知 data URI 之外，还会通知 note 集合 URI。
             if (deleteData) {
                 getContext().getContentResolver().notifyChange(Notes.CONTENT_NOTE_URI, null);
             }
@@ -283,6 +295,7 @@ public class NotesProvider extends ContentProvider {
 
         if (count > 0) {
             if (updateData) {
+                // 正文更新会经触发器改写列表所读的摘要，因此也通知 note URI 的观察者。
                 getContext().getContentResolver().notifyChange(Notes.CONTENT_NOTE_URI, null);
             }
             getContext().getContentResolver().notifyChange(uri, null);
@@ -290,10 +303,14 @@ public class NotesProvider extends ContentProvider {
         return count;
     }
 
+    // 单记录 URI 已限定 ID，额外条件需整体加括号再与 ID 条件相交。
     private String parseSelection(String selection) {
         return (!TextUtils.isEmpty(selection) ? " AND (" + selection + ')' : "");
     }
-
+    /**
+     * VERSION 是本地行的版本，用于同步写回时校验。
+     * SYNC_ID 保存远端修改时间，用于下一次同步时判断远端是否已变更。
+     */
     private int updateNotes(SQLiteDatabase db, ContentValues values, String selection,
             String[] selectionArgs) {
         ArrayList<Long> ids = new ArrayList<Long>();

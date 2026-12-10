@@ -48,6 +48,8 @@
             android:fadingEdge="@null" />
     </LinearLayout>
 
+    <!-- 按钮作为 FrameLayout 的后置子项覆盖列表底部。
+         变更图案或高度时，要一起检查 NewNoteOnTouchListener 的透明区坐标判断。 -->
     <Button
         android:id="@+id/btn_new_note"
         android:background="@drawable/new_note"

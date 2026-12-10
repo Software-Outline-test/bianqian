@@ -29,7 +29,10 @@ import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.NoteColumns;
 
 
+// 移动便签时的目标目录适配器。
+// NotesListActivity 查询候选目录，对话框用这里绑定的名称显示选项，确认后用对应记录 ID 执行移动。
 public class FoldersListAdapter extends CursorAdapter {
+    // 投影的 ID 和名称列与下面的列索引对应。更换顺序时需要一起调整。
     public static final String [] PROJECTION = {
         NoteColumns.ID,
         NoteColumns.SNIPPET
@@ -49,6 +52,7 @@ public class FoldersListAdapter extends CursorAdapter {
     }
 
     @Override
+    // 根目录是有效的移动目标，显示专用文案。普通文件夹用摘要字段作为名称。
     public void bindView(View view, Context context, Cursor cursor) {
         if (view instanceof FolderListItem) {
             String folderName = (cursor.getLong(ID_COLUMN) == Notes.ID_ROOT_FOLDER) ? context

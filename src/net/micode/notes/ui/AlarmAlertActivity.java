@@ -41,6 +41,10 @@ import net.micode.notes.tool.DataUtils;
 import java.io.IOException;
 
 
+/**
+ * 由 AlarmReceiver 打开的提醒页面，使用便签 URI 找到摘要并播放提示音。
+ * 用户选择查看时，用 URI 中的同一个便签 ID 打开 NoteEditActivity。
+ */
 public class AlarmAlertActivity extends Activity implements OnClickListener, OnDismissListener {
     private static final String TAG = "AlarmAlertActivity";
     private long mNoteId;
@@ -87,6 +91,7 @@ public class AlarmAlertActivity extends Activity implements OnClickListener, OnD
         }
 
         mPlayer = new MediaPlayer();
+        // 提醒触发时再检查便签是否仍可见，以处理设定提醒后已删除的便签。
         if (DataUtils.visibleInNoteDatabase(getContentResolver(), mNoteId, Notes.TYPE_NOTE)) {
             showActionDialog();
             playAlarmSound();
@@ -147,6 +152,7 @@ public class AlarmAlertActivity extends Activity implements OnClickListener, OnD
         }
     }
 
+    // 关闭弹窗时停止并释放播放器，再结束提醒页面。查看便签与关闭提醒共用这条清理路径。
     public void onDismiss(DialogInterface dialog) {
         stopAlarmSound();
         finish();

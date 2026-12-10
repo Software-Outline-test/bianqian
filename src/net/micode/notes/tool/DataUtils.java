@@ -38,6 +38,7 @@ import java.util.HashSet;
 
 public class DataUtils {
     public static final String TAG = "DataUtils";
+    // 批量删除把每个便签 ID 转成一次单记录 URI 删除，再交给同一个 Provider 处理。
     public static boolean batchDeleteNotes(ContentResolver resolver, HashSet<Long> ids) {
         if (ids == null) {
             Log.d(TAG, "the ids is null");
@@ -73,6 +74,7 @@ public class DataUtils {
         return false;
     }
 
+    // 单条移动辅助方法同时记录原目录，批量移动使用另一条只更新目标目录和修改标记的路径。
     public static void moveNoteToFoler(ContentResolver resolver, long id, long srcFolderId, long desFolderId) {
         ContentValues values = new ContentValues();
         values.put(NoteColumns.PARENT_ID, desFolderId);
@@ -81,6 +83,7 @@ public class DataUtils {
         resolver.update(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, id), values, null, null);
     }
 
+    // 移动文件夹和移入回收站都通过更新 parent_id 实现。数据库触发器维护关联状态。
     public static boolean batchMoveToFolder(ContentResolver resolver, HashSet<Long> ids,
             long folderId) {
         if (ids == null) {
@@ -93,6 +96,7 @@ public class DataUtils {
             ContentProviderOperation.Builder builder = ContentProviderOperation
                     .newUpdate(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, id));
             builder.withValue(NoteColumns.PARENT_ID, folderId);
+            // 移动也属于本地变更，标记后同步流程才能处理文件夹归属变化。
             builder.withValue(NoteColumns.LOCAL_MODIFIED, 1);
             operationList.add(builder.build());
         }
@@ -137,6 +141,10 @@ public class DataUtils {
         return count;
     }
 
+    /**
+     * 编辑页和提醒页用此查询判断指定类型的便签是否可打开。
+     * 回收站中的便签仍可能保留在数据库中，但查询会将它们排除。
+     */
     public static boolean visibleInNoteDatabase(ContentResolver resolver, long noteId, int type) {
         Cursor cursor = resolver.query(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, noteId),
                 null,
@@ -182,6 +190,7 @@ public class DataUtils {
         return exist;
     }
 
+    // 按摘要字段精确比较文件夹名称，并排除已经移入回收站的记录。
     public static boolean checkVisibleFolderName(ContentResolver resolver, String name) {
         Cursor cursor = resolver.query(Notes.CONTENT_NOTE_URI, null,
                 NoteColumns.TYPE + "=" + Notes.TYPE_FOLDER +
@@ -244,6 +253,8 @@ public class DataUtils {
         return "";
     }
 
+    // 从通话类型的数据行按通话时间和号码查找，返回关联的便签 ID。
+    // 这里返回 0 时，编辑页会创建新便签。
     public static long getNoteIdByPhoneNumberAndCallDate(ContentResolver resolver, String phoneNumber, long callDate) {
         Cursor cursor = resolver.query(Notes.CONTENT_DATA_URI,
                 new String [] { CallNote.NOTE_ID },
@@ -255,6 +266,7 @@ public class DataUtils {
         if (cursor != null) {
             if (cursor.moveToFirst()) {
                 try {
+                    // 匹配成功时会从这里提前返回，跳过方法下方关闭游标的语句。
                     return cursor.getLong(0);
                 } catch (IndexOutOfBoundsException e) {
                     SafeLog.error(TAG, "Operation failed", e);

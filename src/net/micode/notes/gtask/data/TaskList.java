@@ -31,6 +31,8 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 
 
+// 远端任务列表在本地的表示，保存子任务顺序。
+// 创建任务的请求会读取前驱引用。按索引插入和删除会调整相邻引用，无索引追加当前会把新任务自身设为前驱。
 public class TaskList extends Node {
     private static final String TAG = TaskList.class.getSimpleName();
 
@@ -239,6 +241,7 @@ public class TaskList extends Node {
         if (task != null && pos == -1) {
             mChildren.add(index, task);
 
+            // 插在中间时，新项指向原前一项，原后一项改为指向新项。
             // update the task list
             Task preTask = null;
             Task afterTask = null;
@@ -291,6 +294,8 @@ public class TaskList extends Node {
 
         if (pos == index)
             return true;
+        // 移除会清空任务的父列表，按索引插入只更新相邻引用。
+        // 排查移动后的归属时，要检查调用方是否重新设置父列表。
         return (removeChildTask(task) && addChildTask(task, index));
     }
 

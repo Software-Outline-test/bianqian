@@ -31,6 +31,8 @@ import net.micode.notes.ui.NotesListActivity;
 import net.micode.notes.ui.NotesPreferenceActivity;
 
 
+// 连接后台同步和界面反馈。
+// GTaskManager 返回结果码并汇报进度，AsyncTask 把它们转成通知和服务广播。
 public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
 
     private static int GTASK_SYNC_NOTIFICATION_ID = 5234235;
@@ -66,6 +68,7 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
         });
     }
 
+    // 使用同一个通知 ID 更新进度和最终结果。点击成功通知回列表，其他通知打开同步设置。
     private void showNotification(int tickerId, String content) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             mNotifiManager.createNotificationChannel(new NotificationChannel(SYNC_CHANNEL_ID,
@@ -105,6 +108,7 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
     }
 
     @Override
+    // 通知显示进度文字。由同步服务运行时，也广播给设置页刷新进度。
     protected void onProgressUpdate(String... progress) {
         showNotification(R.string.ticker_syncing, progress[0]);
         if (mContext instanceof GTaskSyncService) {
@@ -113,6 +117,7 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
     }
 
     @Override
+    // 正常结束后按结果码选择通知。只有成功会写最近同步时间，供设置页显示。
     protected void onPostExecute(Integer result) {
         if (result == GTaskManager.STATE_SUCCESS) {
             showNotification(R.string.ticker_success, mContext.getString(
@@ -126,6 +131,7 @@ public class GTaskASyncTask extends AsyncTask<Void, String, Integer> {
             showNotification(R.string.ticker_cancel, mContext
                     .getString(R.string.error_sync_cancelled));
         }
+        // 完成回调在另一个线程触发。服务用它清空任务、广播结束状态并停止。
         if (mOnCompleteListener != null) {
             new Thread(new Runnable() {
 

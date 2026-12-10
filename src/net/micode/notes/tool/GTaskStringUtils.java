@@ -16,6 +16,8 @@
 
 package net.micode.notes.tool;
 
+// 集中定义旧版 Google Tasks 请求、响应以及应用自己写入的便签元数据键名。
+// 调试同步日志或测试数据时，可在这里把序列化字段对应到代码。
 public class GTaskStringUtils {
 
     public final static String GTASK_JSON_ACTION_ID = "action_id";
@@ -72,6 +74,7 @@ public class GTaskStringUtils {
 
     public final static String GTASK_JSON_NAME = "name";
 
+    // 创建响应中的 new_id 会写回实体 gid，后续更新通过 id 引用该实体。
     public final static String GTASK_JSON_NEW_ID = "new_id";
 
     public final static String GTASK_JSON_NOTES = "notes";
@@ -94,6 +97,7 @@ public class GTaskStringUtils {
 
     public final static String GTASK_JSON_USER = "user";
 
+    // 同步器用此前缀识别便签管理的远端列表，并单独处理默认、通话和元数据列表。
     public final static String MIUI_FOLDER_PREFFIX = "[MIUI_Notes]";
 
     public final static String FOLDER_DEFAULT = "Default";
@@ -102,6 +106,7 @@ public class GTaskStringUtils {
 
     public final static String FOLDER_META = "METADATA";
 
+    // meta_gid 将元数据任务指回原任务。meta_note 保存便签级字段，meta_data 保存关联数据行。
     public final static String META_HEAD_GTASK_ID = "meta_gid";
 
     public final static String META_HEAD_NOTE = "meta_note";

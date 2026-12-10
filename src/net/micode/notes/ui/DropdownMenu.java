@@ -28,6 +28,8 @@ import android.widget.PopupMenu.OnMenuItemClickListener;
 
 import net.micode.notes.R;
 
+// 给批量选择栏的按钮附加 PopupMenu。按钮显示选中数量，菜单项显示全选或取消全选。
+// 按钮和菜单内容由列表页的 ModeCallback 随选中状态更新。
 public class DropdownMenu {
     private Button mButton;
     private PopupMenu mPopupMenu;
@@ -65,6 +67,7 @@ public class DropdownMenu {
         return mMenu.findItem(id);
     }
 
+    // 这里设置选择栏按钮的文字。单独的菜单项标题通过 findItem() 取得后更新。
     public void setTitle(CharSequence title) {
         mButton.setText(title);
     }

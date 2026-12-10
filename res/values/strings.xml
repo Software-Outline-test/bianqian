@@ -50,6 +50,7 @@
     <string name="menu_move">Move to folder</string>
     <string name="menu_select_title">%d selected</string>
     <string name="menu_select_none">Nothing selected, the operation is invalid</string>
+    <!-- 这些名称由菜单 XML 和 Java 共用。新增文案时还应核对 values-zh-rCN 和 values-zh-rTW。 -->
     <string name="menu_select_all">Select all</string>
     <string name="menu_deselect_all">Deselect all</string>
     <string name="menu_font_size">Font size</string>

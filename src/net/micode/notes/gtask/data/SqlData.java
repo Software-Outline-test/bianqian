@@ -70,6 +70,7 @@ public class SqlData {
 
     private String mDataContentData3;
 
+    // 记录单条正文或通话数据行需要写入的字段。
     private ContentValues mDiffDataValues;
 
     public SqlData(Context context) {
@@ -98,6 +99,7 @@ public class SqlData {
         mDataContentData3 = c.getString(DATA_CONTENT_DATA_3_COLUMN);
     }
 
+    // 将远端元数据解析成待写字段，缺少 MIME 类型时按普通正文处理。
     public void setContent(JSONObject js) throws JSONException {
         long dataId = js.has(DataColumns.ID) ? js.getLong(DataColumns.ID) : INVALID_ID;
         if (mIsCreate || mDataId != dataId) {
@@ -131,6 +133,7 @@ public class SqlData {
         mDataContentData3 = dataContentData3;
     }
 
+    // 序列化已落库数据行，便于远端元数据记录它的本地 ID 和内容。
     public JSONObject getContent() throws JSONException {
         if (mIsCreate) {
             Log.e(TAG, "it seems that we haven't created this in database yet");
@@ -145,6 +148,7 @@ public class SqlData {
         return js;
     }
 
+    // 新行使用传入的便签 ID 建立关联，已有行按数据 ID 更新。
     public void commit(long noteId, boolean validateVersion, long version) {
 
         if (mIsCreate) {
@@ -167,6 +171,7 @@ public class SqlData {
                     result = mContentResolver.update(ContentUris.withAppendedId(
                             Notes.CONTENT_DATA_URI, mDataId), mDiffDataValues, null, null);
                 } else {
+                    // 写回正文前检查所属便签的版本，避免覆盖同步期间产生的新编辑。
                     result = mContentResolver.update(ContentUris.withAppendedId(
                             Notes.CONTENT_DATA_URI, mDataId), mDiffDataValues,
                             " ? in (SELECT " + NoteColumns.ID + " FROM " + TABLE.NOTE

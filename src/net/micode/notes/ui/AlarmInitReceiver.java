@@ -28,6 +28,10 @@ import net.micode.notes.data.Notes;
 import net.micode.notes.data.Notes.NoteColumns;
 
 
+/**
+ * 系统开机时从数据库还原便签闹钟。
+ * 发往 AlarmReceiver 的 URI 沿用编辑页的约定，编辑页仍可找到并取消该提醒。
+ */
 public class AlarmInitReceiver extends BroadcastReceiver {
 
     private static final String [] PROJECTION = new String [] {
@@ -44,6 +48,7 @@ public class AlarmInitReceiver extends BroadcastReceiver {
             return;
         }
         long currentDate = System.currentTimeMillis();
+        // 开机后从数据库恢复提醒，只重新安排尚未到期的便签提醒。
         Cursor c = context.getContentResolver().query(Notes.CONTENT_NOTE_URI,
                 PROJECTION,
                 NoteColumns.ALERTED_DATE + ">? AND " + NoteColumns.TYPE + "=" + Notes.TYPE_NOTE,

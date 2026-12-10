@@ -28,6 +28,8 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.NumberPicker;
 
+// 用一个 Calendar 保存选中时间，日期、小时、分钟和上午／下午滚轮各自修改它。
+// 弹窗通过 OnDateTimeChangedListener 读取这些日期和时间字段。
 public class DateTimePicker extends FrameLayout {
 
     private static final boolean DEFAULT_ENABLE_STATE = true;
@@ -67,6 +69,7 @@ public class DateTimePicker extends FrameLayout {
     private NumberPicker.OnValueChangeListener mOnDateChangedListener = new NumberPicker.OnValueChangeListener() {
         @Override
         public void onValueChange(NumberPicker picker, int oldVal, int newVal) {
+            // 日期滚轮传来的值是相对位置。每次按位置差移动日期，再把滚轮居中。
             mDate.add(Calendar.DAY_OF_YEAR, newVal - oldVal);
             updateDateControl();
             onDateTimeChanged();
@@ -76,6 +79,8 @@ public class DateTimePicker extends FrameLayout {
     private NumberPicker.OnValueChangeListener mOnHourChangedListener = new NumberPicker.OnValueChangeListener() {
         @Override
         public void onValueChange(NumberPicker picker, int oldVal, int newVal) {
+            // 12 小时制跨过 11 点和 12 点时切换上午／下午，其中跨午夜才改变日期。
+            // 24 小时制直接用 23 点和 0 点之间的切换判断跨日。
             boolean isDateChanged = false;
             Calendar cal = (Calendar) mDate.clone();
             if (!mIs24HourView) {
@@ -100,6 +105,8 @@ public class DateTimePicker extends FrameLayout {
                     isDateChanged = true;
                 }
             }
+            // 当前小时回调共用这条 12 小时制换算式。排查 24 小时制误差时，
+            // 可对照 getCurrentHour() 中的显示换算和分钟回调的进位逻辑。
             int newHour = mIs24HourView ? newVal
                     : newVal % HOURS_IN_HALF_DAY + (mIsAm ? 0 : HOURS_IN_HALF_DAY);
             cal.set(Calendar.HOUR_OF_DAY, newHour);
@@ -122,6 +129,8 @@ public class DateTimePicker extends FrameLayout {
             } else if (oldVal == minValue && newVal == maxValue) {
                 offset -= 1;
             }
+            // 分钟从末尾滚到开头时向小时进位，反向滚动时借位。
+            // 交给 Calendar 调整小时后，再同步日期、小时和上午／下午的显示。
             if (offset != 0) {
                 mDate.add(Calendar.HOUR_OF_DAY, offset);
                 mHourSpinner.setValue(getCurrentHour());
@@ -143,6 +152,7 @@ public class DateTimePicker extends FrameLayout {
     private NumberPicker.OnValueChangeListener mOnAmPmChangedListener = new NumberPicker.OnValueChangeListener() {
         @Override
         public void onValueChange(NumberPicker picker, int oldVal, int newVal) {
+            // 手动切换上午／下午时，通过加减 12 小时保留小时滚轮的读数。
             mIsAm = newVal == Calendar.AM;
             mDate.set(Calendar.HOUR_OF_DAY, mDate.get(Calendar.HOUR_OF_DAY)
                     % HOURS_IN_HALF_DAY + (mIsAm ? 0 : HOURS_IN_HALF_DAY));
@@ -422,6 +432,7 @@ public class DateTimePicker extends FrameLayout {
      *
      * @param is24HourView True for 24 hour mode. False for AM/PM mode.
      */
+    // 切换显示制式时以 Calendar 的小时字段为基准，再调整滚轮范围和显示。
     public void set24HourView(boolean is24HourView) {
         if (mIs24HourView == is24HourView) {
             return;
@@ -435,6 +446,7 @@ public class DateTimePicker extends FrameLayout {
         updateAmPmControl();
     }
 
+    // 显示窗口共七天，选中日固定居中，前后各生成三天的标签。
     private void updateDateControl() {
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(mDate.getTimeInMillis());
@@ -477,6 +489,7 @@ public class DateTimePicker extends FrameLayout {
         mOnDateTimeChangedListener = callback;
     }
 
+    // 即时报出当前字段，供弹窗标题预览。提交提醒由弹窗的确定按钮负责。
     private void onDateTimeChanged() {
         if (mOnDateTimeChangedListener != null) {
             mOnDateTimeChangedListener.onDateTimeChanged(this, getCurrentYear(),
