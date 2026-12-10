@@ -44,6 +44,9 @@ public class AlarmInitReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (intent == null || !Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+            return;
+        }
         long currentDate = System.currentTimeMillis();
         // 开机后从数据库恢复提醒，只重新安排尚未到期的便签提醒。
         Cursor c = context.getContentResolver().query(Notes.CONTENT_NOTE_URI,

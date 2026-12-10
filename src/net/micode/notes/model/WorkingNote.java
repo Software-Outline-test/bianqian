@@ -213,8 +213,10 @@ public class WorkingNote {
                 }
             }
 
-            // 当前保存流程继续刷新小组件，未根据 syncNote 的返回值判断写入结果。
-            mNote.syncNote(mContext, mNoteId);
+           // 当前保存流程继续刷新小组件，未根据 syncNote 的返回值判断写入结果。
+            if (!mNote.syncNote(mContext, mNoteId)) {
+                return false;
+            }
 
             /**
              * Update widget content if there exist any widget of this note
@@ -235,10 +237,14 @@ public class WorkingNote {
         return mNoteId > 0;
     }
 
+    public boolean isBlankNewNote() {
+        return !existInDatabase() && (mContent == null || mContent.trim().length() == 0);
+    }
+
     private boolean isWorthSaving() {
         // 删除后退出编辑页时也可能触发保存，这里拦截已标为删除的便签。
         // 新建空便签不会占用数据库行，已有便签只有在存在待写字段时才保存。
-        if (mIsDeleted || (!existInDatabase() && TextUtils.isEmpty(mContent))
+        if (mIsDeleted || isBlankNewNote()
                 || (existInDatabase() && !mNote.isLocalModified())) {
             return false;
         } else {
