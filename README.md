@@ -25,6 +25,7 @@ AI 能力通过独立 Python 网关连接 DeepSeek 等模型服务。基础便�
 | [小米便签开源软件汇报 PPT](doc/小米便签开源软件汇报PPT.pptx) | 项目概览、维护前后的架构与用例对照、核心代码示例 |
 | [小米便签泛读、标注和维护报告](doc/小米便签泛读标注和维护报告.docx) | 源码阅读与标注、缺陷修复和新增功能设计。第 3.3 节记录代码质量与测试情况，第 3.4 节展示操作流程和运行截图 |
 | [小米便签质量分析报告](doc/小米便签质量分析报告.docx) | 原版代码的质量分析、主要问题及改进建议 |
+| Android Studio Lint 质量分析 | [HTML 报告](doc/AndriodStudio%20lint质量分析说明/lint-results-debug.html) 下载后用浏览器打开，可按规则查看问题与代码位置。[XML 明细](doc/AndriodStudio%20lint质量分析说明/lint-results-debug.xml) 可用于脚本统计。该次 Debug 扫描记录了 1 项 Fatal、7 项 Error 和 158 项 Warning，仅反映扫描时的代码状态。 |
 | [小米便签阅读维护团队自评报告](doc/小米便签阅读维护团队自评报告.xlsx) | 团队工作量统计、交付成果和成员贡献度 |
 
 ### 缺陷修复记录
@@ -69,6 +70,7 @@ bianqian/
 │  ├─ ocr.gradle                  本地 OCR 依赖配置
 │  └─ gradlew、gradlew.bat、*.cmd  构建及 Windows 开发入口
 ├─ doc/
+│  ├─ AndriodStudio lint质量分析说明/  Lint 阶段报告（HTML、XML）
 │  ├─ bug修复说明/                 缺陷定位与修复记录
 │  ├─ 新增功能说明/                六组新增功能的设计及阶段验证记录
 │  ├─ *.docx                      泛读、标注和维护报告及质量分析报告
