@@ -1,4 +1,4 @@
-# 小米便签维护版
+# 小米便签
 
 本项目基于 [MiCode Notes](https://github.com/MiCode/Notes) 开源代码维护，是一款采用 Java/XML 开发、以 SQLite 保存便签的 Android 应用。项目保留便签记录、文件夹、搜索、清单和提醒等基础能力，扩展了分类模板、回收站、图片文字识别、置顶排序、附件及 AI 内容辅助。
 
