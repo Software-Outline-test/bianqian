@@ -94,6 +94,7 @@ public class OcrController extends Fragment {
         mImage = image;
         mFile = file;
         mStatus = R.string.ocr_ready;
+        // Reloading the same image after recreation must preserve user edits.
         if (newSelection) {
             mResult = "";
             mClearTitle = true;

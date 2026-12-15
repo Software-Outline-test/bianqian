@@ -102,6 +102,7 @@ public final class AgentLibraryScan {
                 }
                 batch.append(part);
                 if (end == note.body.length()) break;
+                // Overlap chunks so a task and its deadline can be read together across a split.
                 offset = boundary(note.body, end - OVERLAP);
             } while (true);
             scanned++;

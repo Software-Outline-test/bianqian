@@ -143,6 +143,7 @@ public final class NoteOrdering {
             Collator collator = Collator.getInstance(locale);
             collator.setStrength(Collator.PRIMARY);
             final boolean reverse = mode == TITLE_DESC;
+            // Match the SQL grouping above. Descending order reverses titles only, keeping pins first.
             Collections.sort(rows, (a, b) -> {
                 if (a.pinned != b.pinned) { return a.pinned ? -1 : 1; }
                 if (a.folder != b.folder) { return a.folder ? -1 : 1; }

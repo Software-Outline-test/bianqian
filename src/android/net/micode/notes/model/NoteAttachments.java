@@ -61,6 +61,7 @@ public final class NoteAttachments {
                 new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) { name = cursor.getString(0); }
         }
+        // A provider can return metadata even when the document itself is no longer readable.
         try (android.os.ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(uri, "r")) {
             if (file == null) { throw new java.io.IOException("Document is unavailable"); }
         }

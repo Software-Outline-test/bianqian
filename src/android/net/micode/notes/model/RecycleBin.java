@@ -287,6 +287,7 @@ public final class RecycleBin {
         path.remove(item.id);
     }
 
+    // Only include descendants deleted with the folder. Earlier deletions remain independent.
     private static LinkedHashMap<Long, Item> expandRecycled(Map<Long, Item> all,
             Collection<Long> ids) {
         LinkedHashMap<Long, Item> selected = requireItems(all, ids, true);

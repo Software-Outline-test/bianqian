@@ -21,6 +21,7 @@ public final class NoteTags {
     public static final int IMPORTANT = 1 << 7;
     public static final int ALL = (1 << 8) - 1;
 
+    // Index i labels bit i in saved notes. Append new labels and update ALL together.
     private static final int[] LABELS = {
         R.string.tag_study, R.string.tag_work, R.string.tag_life, R.string.tag_meeting,
         R.string.tag_todo, R.string.tag_idea, R.string.tag_reference, R.string.tag_important

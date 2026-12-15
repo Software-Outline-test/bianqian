@@ -51,6 +51,7 @@ final class AgentWriteTarget {
                 new String[] {String.valueOf(Notes.TYPE_NOTE)}, NoteColumns.ID + " ASC")) {
             if (cursor == null) throw new IllegalStateException("Target query failed");
             while (cursor.moveToNext()) {
+                // Match the displayed title, including the body fallback for untitled notes.
                 String title = NotePreview.title(cursor.getString(1), cursor.getString(2));
                 if (requestedTitle.isEmpty() || requestedTitle.equals(title)) {
                     items.add(new Item(cursor.getLong(0), title, folders.get(cursor.getLong(3)),
