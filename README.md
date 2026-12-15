@@ -34,18 +34,14 @@ AI 能力通过独立 Python 网关连接 DeepSeek 等模型服务。基础便�
 
 ## 功能与源码
 
-编辑页支持分别填写标题和正文、切换清单模式，以及在退出时选择保存或放弃修改。阅读源码时，可从 [`NotesListActivity`](src/android/net/micode/notes/ui/NotesListActivity.java) 和 [`NoteEditActivity`](src/android/net/micode/notes/ui/NoteEditActivity.java) 入手，再通过 [`WorkingNote`](src/android/net/micode/notes/model/WorkingNote.java) 和 [`NotesProvider`](src/android/net/micode/notes/data/NotesProvider.java) 了解编辑状态与数据存储。下表左侧链接指向各功能的设计与验证记录，右侧链接直接打开对应源码。
-
 | 功能说明 | 用户操作 | 核心类 |
 | --- | --- | --- |
-| [1. 多标签与便签模板](doc/新增功能说明/新增功能1_添加标签与便签模板功能.md) | 从八类标签中多选，按匹配结果使用模板，也可直接新建空白便签 | [`NoteTags`](src/android/net/micode/notes/model/NoteTags.java)、[`NoteTemplate`](src/android/net/micode/notes/model/NoteTemplate.java) |
-| [2. 可恢复回收站](doc/新增功能说明/新增功能2_新增回收站功能.md) | 预览已删除的便签，逐条恢复或确认永久删除 | [`RecycleBin`](src/android/net/micode/notes/model/RecycleBin.java)、[`RecycleBinActivity`](src/android/net/micode/notes/ui/RecycleBinActivity.java) |
-| [3. OCR 图片转便签](doc/新增功能说明/新增功能3_图片转便签功能.md) | 在设备上识别图片中的中文，校对文字后生成便签草稿 | [`OcrController`](src/android/net/micode/notes/ocr/OcrController.java)、[`OcrImportActivity`](src/android/net/micode/notes/ui/OcrImportActivity.java) |
-| [4. 便签置顶与排序](doc/新增功能说明/新增功能4_便签置顶与排序功能.md) | 置顶便签或文件夹，按修改时间或标题排序，重命名文件夹 | [`NoteOrdering`](src/android/net/micode/notes/model/NoteOrdering.java) |
-| [5. 附件与字数统计](doc/新增功能说明/新增功能5_便签附件与字数统计功能.md) | 添加、打开或移除附件，查看附件数量和正文字数 | [`NoteAttachments`](src/android/net/micode/notes/model/NoteAttachments.java)、[`NoteWordCount`](src/android/net/micode/notes/tool/NoteWordCount.java) |
-| [6. 小笺 AI 助手](doc/新增功能说明/新增功能6_小笺智能体与LLM便签管家功能.md) | 整理便签、生成摘要、提取待办、跨便签分析，预览并选择是否插入思维导图 | [`AgentSession`](src/android/net/micode/notes/ai/AgentSession.java)、[`AgentWritePolicy`](src/android/net/micode/notes/ai/AgentWritePolicy.java) |
-
-AI 普通问答只在聊天中输出。明确要求保存后，首页入口默认新建便签，编辑页入口默认针对当前便签确认追加或覆盖。也支持明确指定其他便签。思维导图先预览，再由用户决定是否插入。聊天历史按钮目前为未启用的占位入口。
+| [1. 多标签与便签模板](doc/新增功能说明/新增功能1_添加标签与便签模板功能.md) | 从八类标签中多选，按匹配结果使用模板，也可直接新建空白便签 |
+| [2. 可恢复回收站](doc/新增功能说明/新增功能2_新增回收站功能.md) | 预览已删除的便签，逐条恢复或确认永久删除 |
+| [3. OCR 图片转便签](doc/新增功能说明/新增功能3_图片转便签功能.md) | 在设备上识别图片中的中文，校对文字后生成便签草稿 |
+| [4. 便签置顶与排序](doc/新增功能说明/新增功能4_便签置顶与排序功能.md) | 置顶便签或文件夹，按修改时间或标题排序，重命名文件夹 |
+| [5. 附件与字数统计](doc/新增功能说明/新增功能5_便签附件与字数统计功能.md) | 添加、打开或移除附件，查看附件数量和正文字数 |
+| [6. 小笺 AI 助手](doc/新增功能说明/新增功能6_小笺智能体与LLM便签管家功能.md) | 整理便签、生成摘要、提取待办、跨便签分析，预览并选择是否插入思维导图 |
 
 ## 目录结构
 
